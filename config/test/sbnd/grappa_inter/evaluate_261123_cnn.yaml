@@ -1,0 +1,9 @@
+__meta__:
+  kind: bundle
+  version: "261123"
+  date: "2026-11-23"
+  description: SBND standalone grappa_inter held-out evaluation with sparse CNN encoders
+
+include:
+  - model/sbnd/grappa_inter/model_261123_cnn.yaml
+  - test/sbnd/grappa_inter/standalone_eval_v1.yaml

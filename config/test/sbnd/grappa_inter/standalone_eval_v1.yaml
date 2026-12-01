@@ -1,0 +1,24 @@
+__meta__:
+  kind: fragment
+  description: SBND standalone interaction GrapPA held-out evaluation from truth particle groups
+
+# Reads the same labeled LArCV schema as the standalone trainers. SPINE computes
+# the configured loss in inference, so each batch logs the loss, accuracy and
+# count of every objective (PID, primary, edge grouping) to CSV.
+include: train/sbnd/grappa_inter/standalone_v1.yaml
+
+override:
+  # One sequential pass over the selected entries
+  base.iterations: -1
+  base.log_dir: logs
+  base.prefix_log: true
+  base.overwrite_log: true
+  # Same per-GPU batch and loader width as both trainers
+  io.loader.minibatch_size: 16
+  io.loader.num_workers: 3
+
+remove:
+  - base.epochs
+  - io.loader.sampler
+  - train
+  - validation

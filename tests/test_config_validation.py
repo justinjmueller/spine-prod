@@ -2323,9 +2323,9 @@ def test_all_training_pipelines_declare_full_chain_warm_start_namespaces():
         "train_grappa_shower": {"grappa": "grappa_shower"},
         "train_grappa_track": {"grappa": "grappa_track"},
         "train_grappa_inter": {"grappa": "grappa_inter"},
-        # Standalone encoder study: the geometric reference shares the
-        # full-chain network; learned CNN encoders have no full-chain source
-        "train_grappa_inter_geo": {"grappa": "grappa_inter"},
+        # Standalone encoder study: both variants always train from scratch
+        # (CNN encoders and 64-wide GNN inputs have no full-chain source)
+        "train_grappa_inter_geo": None,
         "train_grappa_inter_cnn": None,
     }
     pipeline_root = Path(__file__).parent.parent / "pipelines"

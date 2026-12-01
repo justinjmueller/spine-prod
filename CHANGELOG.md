@@ -16,7 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   input widths differ. Both drop orientation, which classifies encoder
   start/end points that CNN encoders do not produce. Both train 16 events per
   GPU, the most the edge CNN fits on an A100, with three loader workers per
-  rank to stay within the Polaris 4096-thread per-user limit.
+  rank to stay within the Polaris 4096-thread per-user limit. Neither variant
+  declares a warm-start map, so both always train from scratch and the pipeline
+  rejects `--warm-start`. `evaluate_grappa_inter_{geo,cnn}` score each best
+  checkpoint on the held-out half of the validation list
+  (`test/sbnd/grappa_inter/evaluate_261123_{geo,cnn}`), logging per-batch
+  loss, accuracy and count for every objective.
 - ANL profiles accept `tasks_per_node`, which runs independent single-GPU
   inference tasks (e.g. cache shards) side by side on one node through
   `mpiexec`, each with `world_size` 1. Polaris allocates whole nodes, so

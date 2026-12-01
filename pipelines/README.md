@@ -662,13 +662,29 @@ Everything else (graph, five PID classes, objectives, optimizer, early stopping)
 is the 261029 standalone recipe, so the comparison is one-to-one, with one
 exception applied to both variants: orientation is dropped. It classifies the
 node encoder's start/end points, which only the geometric encoder produces, so
-`model_261123_geo` is the 261029 model without the orientation head and loss. Nothing is
-cached: precomputed particle-graph features bypass the encoders. Both variants train
-16 events per GPU (64 on a four-GPU node): the edge CNN encodes one image per
+`model_261123_geo` is the 261029 model without the orientation head and loss.
+Nothing is cached: precomputed particle-graph features bypass the encoders. Both
+variants train 16 events per GPU (64 on a four-GPU node): the edge CNN encodes one image per
 particle pair, peaking at 24-30 GB per A100 at that size, and 128 per GPU
 overflows MinkowskiEngine. Loaders use three workers per rank because
 on-the-fly validation duplicates the loader and Polaris caps each user at 4096
 threads per node.
+
+Neither trainer declares a `warm_start` map, so both always start from scratch
+and the pipeline rejects `--warm-start`. The CNN variant has no full-chain
+source for its encoders or 64-wide GNN inputs, and seeding only the geometric
+reference would bias the comparison.
+
+Training validates on the first half of the filtered validation list
+(`[0.0, 0.5]`). `evaluate_grappa_inter_{geo,cnn}` then score each
+`snapshot-best.ckpt` on the held-out second half (`[0.5, 1.0]`) with
+`test/sbnd/grappa_inter/evaluate_261123_{geo,cnn}`. These evaluators are the
+training model and data schema with training removed. SPINE computes the
+configured loss during inference, so the per-task CSV logs under
+`metrics/grappa_inter_<variant>/` hold each batch's loss, accuracy and count for
+PID, primary and edge grouping; count-weighted means give the held-out
+metrics. Each evaluator runs four single-GPU tasks on one packed node
+(`anl_polaris_capacity_packed`).
 
 The default lists are the Gen-II `v10_14_02` mixed sample on Polaris; override
 them with `--source-list`/`--val-source-list`. Event filters match the SBND

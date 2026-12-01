@@ -7,9 +7,12 @@
 # features bypass the encoders, so they cannot train a CNN. The two variants
 # differ only in their node/edge encoders and the GNN input widths, so the
 # comparison is one-to-one. Both train PID, primary and edge grouping without
-# orientation, which needs encoder start/end points that CNNs do not produce. This first revision checks that the CNN model runs
-# and measures its loading/model cost before caching static inputs for
-# hyper-parameter scans.
+# orientation, which needs encoder start/end points that CNNs do not produce.
+# Neither trainer declares a warm-start map: both always train from scratch, and
+# the pipeline rejects --warm-start. Each best checkpoint is then scored on the
+# held-out half of the validation list. This first revision checks that the CNN
+# model runs and measures its loading/model cost before caching static inputs
+# for hyper-parameter scans.
 
 workspace: null
 
@@ -68,9 +71,6 @@ stages:
     depends_on: [build_train_filter, build_validation_filter]
     config: train/sbnd/grappa_inter/train_261123_geo.yaml
     stage: train
-    # Namespace map only: weights load solely when launched with --warm-start
-    warm_start:
-      grappa: grappa_inter
     source_list: ${train_source_list}
     val_source_list: ${validation_source_list}
     entry_filter: ${workspace}/filter/train/accepted.yaml
@@ -91,3 +91,30 @@ stages:
     val_entry_fraction_range: [0.0, 0.5]
     run_dir: ${workspace}/train/grappa_inter_cnn
     tensorboard: true
+
+  # Score each best checkpoint on the held-out half of the validation list
+  # (training validated on [0.0, 0.5]). The CSV logs hold per-batch loss,
+  # accuracy and count for PID, primary and edge grouping.
+  - name: evaluate_grappa_inter_geo
+    depends_on: [train_grappa_inter_geo]
+    config: test/sbnd/grappa_inter/evaluate_261123_geo.yaml
+    profile: anl_polaris_capacity_packed
+    time: "04:00:00"
+    source_list: ${validation_source_list}
+    entry_filter: ${workspace}/filter/validation/accepted.yaml
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_geo/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_geo
+    ntasks: 4
+
+  - name: evaluate_grappa_inter_cnn
+    depends_on: [train_grappa_inter_cnn]
+    config: test/sbnd/grappa_inter/evaluate_261123_cnn.yaml
+    profile: anl_polaris_capacity_packed
+    time: "04:00:00"
+    source_list: ${validation_source_list}
+    entry_filter: ${workspace}/filter/validation/accepted.yaml
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_cnn/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_cnn
+    ntasks: 4
