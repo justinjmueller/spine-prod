@@ -1,0 +1,27 @@
+__meta__:
+  kind: bundle
+  version: "261203"
+  date: "2026-12-03"
+  description: SBND six-class grappa_inter training from cached exotics particle graphs with sparse CNN encoders
+
+# Same cache, graph, targets and policy as the geometric reco reference; the CNN
+# encodes the cached reco particles from calibrated deghosted voxels instead of
+# reading precomputed geometric features.
+include: train/sbnd/grappa_inter/train_reco_261203_geo.yaml
+
+override:
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261123_cnn.yaml"
+  io.loader.dataset.keys+:
+    - data_calib
+    - particle_graph_clusts
+    - particle_graph_shapes
+  io.loader.dataset.stage_map:
+    data_calib: deghosting
+  model.network_input.data: data_calib
+  model.network_input.clusts: particle_graph_clusts
+  model.network_input.shapes: particle_graph_shapes
+
+# Features are encoded live from the cached reco particles
+remove:
+  - model.network_input.node_features
+  - model.network_input.edge_features

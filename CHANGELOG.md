@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Added the SBND interaction GrapPA reco encoder study
+  `pipelines/sbnd/grappa_inter_cnn_reco_261203.yaml`, run in an existing
+  exotics workspace. It re-materializes the exotics particle graphs into a new
+  `particle_graphs_ancestry` cache stage (`particle_graphs_261203_exotic`) that
+  adds node ancestors, membership and shapes, leaving `particle_aggregation`
+  untouched. Geometric (cached features) and sparse CNN (`data_calib` voxels)
+  trainers reuse the 261123 study networks and share that graph, six-class
+  targets and policy, apply the same 10%
+  ancestor-group node dropout, and are evaluated on the held-out half of the
+  validation cache.
 - Added SBND interaction GrapPA augmentation mods `augment_grappa_inter`
   (ancestor-group node dropout), `node_dropout_grappa_inter` and
   `edge_dropout_grappa_inter`, written as deep-merged content so they apply and

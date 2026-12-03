@@ -1,0 +1,23 @@
+__meta__:
+  kind: bundle
+  version: "261203"
+  date: "2026-12-03"
+  description: SBND six-class grappa_inter held-out evaluation on cached exotics particle graphs with sparse CNN encoders
+
+# The reco trainer's model and cached inputs with training removed. SPINE
+# computes the configured loss in inference, so each batch logs the loss,
+# accuracy and count of every objective (PID, primary, edge grouping) to CSV.
+include: train/sbnd/grappa_inter/train_reco_261203_cnn.yaml
+
+override:
+  # One sequential pass over the selected entries
+  base.iterations: -1
+  base.log_dir: logs
+  base.prefix_log: true
+  base.overwrite_log: true
+
+remove:
+  - base.epochs
+  - io.loader.sampler
+  - train
+  - validation

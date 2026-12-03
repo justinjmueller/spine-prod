@@ -2327,6 +2327,8 @@ def test_all_training_pipelines_declare_full_chain_warm_start_namespaces():
         # (CNN encoders and 64-wide GNN inputs have no full-chain source)
         "train_grappa_inter_geo": None,
         "train_grappa_inter_cnn": None,
+        "train_grappa_inter_reco_geo": None,
+        "train_grappa_inter_reco_cnn": None,
     }
     pipeline_root = Path(__file__).parent.parent / "pipelines"
     training_pipeline_count = 0

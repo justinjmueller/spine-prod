@@ -1,0 +1,34 @@
+__meta__:
+  kind: bundle
+  version: "261203"
+  date: "2026-12-03"
+  description: SBND six-class grappa_inter training from cached exotics particle graphs with geometric features, the reco reference for the CNN study
+
+# The 261120 exotics cache trainer read from the particle_graphs_ancestry stage,
+# with the encoder study's geometric network (exotics graph and six-class head,
+# no orientation), objectives and batch.
+include: train/sbnd/grappa_inter/train_from_particle_cache_261120_exotic.yaml
+
+override:
+  # The graph block documents the cached exotics graph (track-track edges up to
+  # 250 voxels); the cached edge_index is used as is
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261123_geo.yaml"
+  io.loader.dataset.stage: particle_graphs_ancestry
+  io.loader.dataset.keys+:
+    - particle_graph_node_dropout_group_ids
+  # Consumed only by grouped node dropout (augment_grappa_inter mod)
+  model.network_input.node_dropout_group_ids: particle_graph_node_dropout_group_ids
+  # Matches the CNN variant's 16 events per GPU so both train identically
+  io.loader.minibatch_size: 16
+  # Polaris caps each user at 4096 threads per node. The validation loader
+  # copies io.loader, so 4 ranks x (1 + 2 x num_workers) processes share it
+  io.loader.num_workers: 3
+
+# Node and edge features are cached, so the geometric encoders are dropped.
+# Orientation needs encoder start/end points that CNN encoders do not produce.
+remove:
+  - model.modules.grappa.node_encoder
+  - model.modules.grappa.edge_encoder
+  - model.modules.grappa_loss.node_loss.orient
+  - model.loss_input.node_orient_target
+  - model.loss_input.node_orient_valid

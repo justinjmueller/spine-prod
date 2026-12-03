@@ -1,0 +1,24 @@
+__meta__:
+  kind: bundle
+  version: "261203"
+  date: "2026-12-03"
+  description: SBND exotics particle graphs with node membership and ancestor dropout groups
+
+# The 261120 exotics particle graphs, published as a separate stage so the
+# existing particle_aggregation stage and its consumers stay untouched.
+include: cache/sbnd/grappa_shower_track/particle_graphs_261120_exotic.yaml
+
+override:
+  io.writer.stage: particle_graphs_ancestry
+  # Probability zero changes nothing in the cached graph (dropout is never
+  # applied at materialization); grouping only requests ancestor metadata.
+  model.modules.grappa_inter.augment:
+    node_dropout:
+      probability: 0.0
+      group_by: ancestor
+  io.writer.keys+:
+    # Ancestor of each node, for grouped node dropout during training
+    - particle_graph_node_dropout_group_ids
+    # Node membership in data_calib and node shapes, for live CNN encoding
+    - particle_graph_clusts
+    - particle_graph_shapes

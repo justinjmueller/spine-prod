@@ -1,0 +1,123 @@
+# Reco counterpart of the 261123 SBND interaction GrapPA encoder study. Launch
+# it with --workspace set to an existing full_chain_261120_exotic workspace whose
+# deghosting, segmentation and fragmentation caches are complete.
+#
+# It re-materializes the exotics particle graphs into a new cache stage,
+# particle_graphs_ancestry, beside the existing particle_aggregation stage,
+# which stays untouched. The new stage adds each node's ancestor (for grouped
+# node dropout) and its reco membership and shape (for live CNN encoding).
+# The geometric reference trains on the cached geometric features; the CNN
+# variant encodes the same cached reco particles from calibrated deghosted
+# voxels. Both share the cached graph, six-class targets, objectives (no
+# orientation), batch and policy, and train from scratch.
+#
+# Both trainers apply the same graph augmentation, 10% ancestor-group node
+# dropout (augment_grappa_inter). Pipelines take mods only from stage YAML, so
+# change both apply_mods together; node_dropout_grappa_inter and
+# edge_dropout_grappa_inter are the other train/sbnd/modifier options.
+
+workspace: null
+
+variables:
+  train_source_list: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02/mixed/train/files.txt
+  validation_source_list: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02/mixed/test/files.txt
+  exotics_weights: /lus/eagle/projects/neutrinoGPU/aliciavr/SPINE/exotics-training/Gen2/weights
+  # TODO: set to the GrapPA shower/track snapshots that built the workspace's
+  # exotics particle_aggregation stage, so both stages share their particles
+  grappa_shower_weight: ${exotics_weights}/transfer_grappa_shower/snapshot-REPLACE.ckpt
+  grappa_track_weight: ${exotics_weights}/transfer_grappa_track/snapshot-REPLACE.ckpt
+
+collections:
+  splits:
+    - name: train
+      source_list: ${train_source_list}
+      cache_tasks: 4
+      cache_dir: ${workspace}/cache/train
+      cache_repository: ${workspace}/cache/train.spine-cache
+      entry_filter: ${workspace}/filter/train/accepted.yaml
+    - name: validation
+      source_list: ${validation_source_list}
+      cache_tasks: 1
+      cache_dir: ${workspace}/cache/validation
+      cache_repository: ${workspace}/cache/validation.spine-cache
+      entry_filter: ${workspace}/filter/validation/accepted.yaml
+
+defaults:
+  profile: anl_polaris_capacity
+  time: "06:00:00"
+
+stages:
+  # Re-materialize the exotics particle graphs from the existing fragmentation
+  # stage into a new stage with ancestor groups and node membership.
+  - name: cache_${split.name}_particle_graphs_ancestry
+    for_each:
+      collection: splits
+      as: split
+    config: cache/sbnd/grappa_shower_track/particle_graphs_261203_exotic.yaml
+    run_dir: ${split.cache_dir}/particle_graphs_ancestry
+    in_place: true
+    cache_repository: ${split.cache_repository}
+    cache_stage: particle_graphs_ancestry
+    sources:
+      primary:
+        source_list: ${split.source_list}
+      cache:
+        source: ${split.cache_repository}
+    entry_filter: ${split.entry_filter}
+    ntasks: ${split.cache_tasks}
+    module_weight:
+      grappa_shower: ${grappa_shower_weight}
+      grappa_track: ${grappa_track_weight}
+
+  # Reference: cached geometric node/edge features.
+  - name: train_grappa_inter_reco_geo
+    depends_on:
+      - cache_train_particle_graphs_ancestry
+      - cache_validation_particle_graphs_ancestry
+    config: train/sbnd/grappa_inter/train_reco_261203_geo.yaml
+    stage: train
+    apply_mods: ["augment_grappa_inter:261203"]
+    profile: anl_polaris_capacity_full
+    time: "72:00:00"
+    source: ${workspace}/cache/train.spine-cache
+    val_source: ${workspace}/cache/validation.spine-cache
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_reco_geo
+    tensorboard: true
+
+  # Sparse CNN node/edge encoders on the cached reco particles.
+  - name: train_grappa_inter_reco_cnn
+    depends_on:
+      - cache_train_particle_graphs_ancestry
+      - cache_validation_particle_graphs_ancestry
+    config: train/sbnd/grappa_inter/train_reco_261203_cnn.yaml
+    stage: train
+    apply_mods: ["augment_grappa_inter:261203"]
+    profile: anl_polaris_capacity_full
+    time: "72:00:00"
+    source: ${workspace}/cache/train.spine-cache
+    val_source: ${workspace}/cache/validation.spine-cache
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_reco_cnn
+    tensorboard: true
+
+  # Score each best checkpoint on the held-out half of the validation cache
+  # (training validated on [0.0, 0.5]). The CSV logs hold per-batch loss,
+  # accuracy and count for PID, primary and edge grouping.
+  - name: evaluate_grappa_inter_reco_geo
+    depends_on: [train_grappa_inter_reco_geo]
+    config: test/sbnd/grappa_inter/evaluate_reco_261203_geo.yaml
+    time: "04:00:00"
+    source: ${workspace}/cache/validation.spine-cache
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_reco_geo/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_reco_geo
+
+  - name: evaluate_grappa_inter_reco_cnn
+    depends_on: [train_grappa_inter_reco_cnn]
+    config: test/sbnd/grappa_inter/evaluate_reco_261203_cnn.yaml
+    time: "04:00:00"
+    source: ${workspace}/cache/validation.spine-cache
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_reco_cnn/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_reco_cnn

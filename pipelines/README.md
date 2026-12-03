@@ -701,6 +701,58 @@ pipelines; a workspace whose filters were built from the same lists can reuse
 measures its loading/model cost before static inputs are cached for
 hyper-parameter scans.
 
+### SBND interaction GrapPA reco encoder study (`261203`)
+
+`sbnd/grappa_inter_cnn_reco_261203.yaml` repeats the encoder comparison on reco
+particles from the exotics chain. Launch it with `--workspace` set to an
+existing `full_chain_261120_exotic` workspace whose deghosting, segmentation
+and fragmentation caches are complete, and set `grappa_shower_weight` and
+`grappa_track_weight` to the snapshots that built its particle graphs.
+
+The exotics `particle_aggregation` stage stores precomputed geometric features
+but neither node membership nor ancestry, so a CNN cannot encode it and
+ancestor dropout cannot group it. `cache_<split>_particle_graphs_ancestry`
+re-materializes the same graphs (`particle_graphs_261203_exotic`) into a new
+stage, `particle_graphs_ancestry`, of the same repositories. The existing stage
+and its trainer are untouched. The new stage adds three keys:
+
+| Key | Use |
+| --- | --- |
+| `particle_graph_node_dropout_group_ids` | ancestor of each node, for grouped node dropout |
+| `particle_graph_clusts` | node membership in `data_calib`, for live CNN encoding |
+| `particle_graph_shapes` | node semantic shapes |
+
+Ancestry is requested with `node_dropout: {probability: 0.0, group_by:
+ancestor}` on `grappa_inter`; dropout is never applied at materialization.
+
+| Stage | Config | Node/edge encoders | GNN inputs |
+| --- | --- | --- | ---: |
+| `train_grappa_inter_reco_geo` | `train_reco_261203_geo` | cached geometric features | 33 / 19 |
+| `train_grappa_inter_reco_cnn` | `train_reco_261203_cnn` | sparse residual CNN on `data_calib` | 64 / 64 |
+
+Both read the cached graph (track-track edges to 250 voxels) and six-class targets,
+drop orientation, train 16 events per GPU from scratch, validate on the first
+half of the validation cache and are evaluated on the second half
+(`evaluate_grappa_inter_reco_{geo,cnn}`). Both apply the same graph
+augmentation, 10% ancestor-group node dropout (`augment_grappa_inter:261203`).
+Pipelines take mods only from stage YAML, so change both `apply_mods` together.
+
+The `train/sbnd/modifier` GrapPA augmentation mods are:
+
+| Mod | Effect | Combines with |
+| --- | --- | --- |
+| `augment_grappa_inter` | drop 10% of ancestor trees, keeping one | `edge_dropout_grappa_inter` |
+| `node_dropout_grappa_inter` | drop 10% of nodes independently, keeping one | `edge_dropout_grappa_inter` |
+| `edge_dropout_grappa_inter` | drop 5% of undirected edges | either node mod |
+
+They are deep-merged content, not overrides: an override cannot create the
+missing `augment` block and SPINE skips it with only a warning. Ancestor
+dropout on cached graphs needs the ancestry stage; truth-group trainers derive
+ancestors from their cluster labels and need no cache. Detector-response
+augmentation (`io.loader.dataset.augment.response` on `data_calib`) also works
+with this cache, but only for the CNN, because the geometric features are
+precomputed.
+
 ### Launch SBND on S3DF
 
 Use the standard submit entry point with S3DF-local source lists:

@@ -502,6 +502,70 @@ GRAPPA_INTER_AUGMENT_MODS = (
 )
 
 
+def test_reco_encoder_study_recache_only_adds_a_stage_and_keys():
+    """The ancestry stage re-materializes the exotics graphs unchanged."""
+    recache = load("cache/sbnd/grappa_shower_track/particle_graphs_261203_exotic.yaml")
+    exotics = load("cache/sbnd/grappa_shower_track/particle_graphs_261120_exotic.yaml")
+
+    writer = recache["io"]["writer"]
+    assert writer["stage"] == "particle_graphs_ancestry"
+    assert writer["keys"] == exotics["io"]["writer"]["keys"] + [
+        "particle_graph_node_dropout_group_ids",
+        "particle_graph_clusts",
+        "particle_graph_shapes",
+    ]
+    # Probability zero only requests ancestor metadata; nothing is dropped
+    assert recache["model"]["modules"]["grappa_inter"].pop("augment") == {
+        "node_dropout": {"probability": 0.0, "group_by": "ancestor"}
+    }
+    for config in (recache, exotics):
+        config["io"]["writer"].pop("stage")
+        config["io"]["writer"].pop("keys")
+    assert recache == exotics
+
+
+def test_reco_encoder_study_variants_differ_only_in_encoders():
+    """Both reco trainers share the cached graph, targets and policy."""
+    geo = load("train/sbnd/grappa_inter/train_reco_261203_geo.yaml")
+    cnn = load("train/sbnd/grappa_inter/train_reco_261203_cnn.yaml")
+
+    for config in (geo, cnn):
+        dataset = config["io"]["loader"]["dataset"]
+        assert dataset["stage"] == "particle_graphs_ancestry"
+        model = config["model"]
+        assert model["network_input"]["edge_index"] == "particle_graph_edge_index"
+        assert (
+            model["network_input"]["node_dropout_group_ids"]
+            == "particle_graph_node_dropout_group_ids"
+        )
+        # The graph block documents the cached exotics graph
+        assert model["modules"]["grappa"]["graph"] == exotics_inter_network()["graph"]
+        assert model["modules"]["grappa"]["gnn_model"]["node_pred"] == {
+            "type": 6,
+            "primary": 2,
+        }
+        assert set(model["modules"]["grappa_loss"]["node_loss"]) == {"type", "primary"}
+        assert not any("orient" in key for key in model["loss_input"])
+        assert config["io"]["loader"]["minibatch_size"] == 16
+
+    assert geo["model"]["loss_input"] == cnn["model"]["loss_input"]
+    assert geo["model"]["modules"]["grappa_loss"] == cnn["model"]["modules"]["grappa_loss"]
+    assert geo["train"] == cnn["train"] and geo["validation"] == cnn["validation"]
+
+    # The CNN encodes the cached reco particles from calibrated voxels
+    cnn_dataset = cnn["io"]["loader"]["dataset"]
+    assert cnn_dataset["stage_map"] == {"data_calib": "deghosting"}
+    assert {"data_calib", "particle_graph_clusts", "particle_graph_shapes"} <= set(
+        cnn_dataset["keys"]
+    )
+    cnn_input = cnn["model"]["network_input"]
+    assert cnn_input["data"] == "data_calib"
+    assert cnn_input["clusts"] == "particle_graph_clusts"
+    assert cnn_input["shapes"] == "particle_graph_shapes"
+    assert "node_features" not in cnn_input and "edge_features" not in cnn_input
+    assert cnn["model"]["modules"]["grappa"]["node_encoder"]["provider"] == "cnn"
+
+
 @pytest.mark.parametrize("name", GRAPPA_INTER_AUGMENT_MODS)
 def test_grappa_inter_augment_mods_merge_instead_of_override(name):
     """Overrides cannot create the missing augment block and would be skipped."""
@@ -512,6 +576,23 @@ def test_grappa_inter_augment_mods_merge_instead_of_override(name):
     assert mod["__meta__"]["kind"] == "mod" and mod["__meta__"]["name"] == name
     assert "override" not in mod
     assert list(mod["model"]["modules"]["grappa"]) == ["augment"]
+
+
+def test_reco_encoder_study_trains_both_variants_with_the_same_mods():
+    pipeline = PipelineDefinition.load(
+        ROOT / "pipelines/sbnd/grappa_inter_cnn_reco_261203.yaml",
+        workspace_override="/tmp/sbnd-reco-encoder-study",
+    )
+    stages = {stage["name"]: stage for stage in pipeline.stages}
+    geo = stages["train_grappa_inter_reco_geo"]
+    cnn = stages["train_grappa_inter_reco_cnn"]
+    assert geo["apply_mods"] == cnn["apply_mods"] == ["augment_grappa_inter:261203"]
+    for split in ("train", "validation"):
+        recache = stages[f"cache_{split}_particle_graphs_ancestry"]
+        assert recache["cache_stage"] == "particle_graphs_ancestry"
+        assert recache["cache_repository"] == (
+            f"/tmp/sbnd-reco-encoder-study/cache/{split}.spine-cache"
+        )
 
 
 @pytest.mark.parametrize("variant", ["geo", "cnn"])
@@ -527,3 +608,16 @@ def test_truth_encoder_study_follows_the_exotics_graph_and_pid(variant):
         "type",
         "primary",
     }
+
+
+@pytest.mark.parametrize("variant", ["geo", "cnn"])
+def test_reco_encoder_study_reuses_the_truth_study_networks(variant):
+    """Truth and reco variants differ only in where their particles come from."""
+    truth = load(f"train/sbnd/grappa_inter/train_261123_{variant}.yaml")
+    reco = load(f"train/sbnd/grappa_inter/train_reco_261203_{variant}.yaml")
+    grappa = truth["model"]["modules"]["grappa"]
+    reco_grappa = reco["model"]["modules"]["grappa"]
+    assert reco_grappa["gnn_model"] == grappa["gnn_model"]
+    assert reco_grappa["graph"] == grappa["graph"]
+    if variant == "cnn":
+        assert reco_grappa == grappa
