@@ -22,10 +22,10 @@ variables:
   train_source_list: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02/mixed/train/files.txt
   validation_source_list: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02/mixed/test/files.txt
   exotics_weights: /lus/eagle/projects/neutrinoGPU/aliciavr/SPINE/exotics-training/Gen2/weights
-  # TODO: set to the GrapPA shower/track snapshots that built the workspace's
-  # exotics particle_aggregation stage, so both stages share their particles
-  grappa_shower_weight: ${exotics_weights}/transfer_grappa_shower/snapshot-REPLACE.ckpt
-  grappa_track_weight: ${exotics_weights}/transfer_grappa_track/snapshot-REPLACE.ckpt
+  # The GrapPA shower/track snapshots that built the exotics
+  # particle_aggregation stage, so both stages share their particles
+  grappa_shower_weight: ${exotics_weights}/transfer_grappa_shower/snapshot-143999.ckpt
+  grappa_track_weight: ${exotics_weights}/transfer_grappa_track/snapshot-66149.ckpt
 
 collections:
   splits:
