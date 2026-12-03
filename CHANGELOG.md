@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from scratch with sparse residual CNN node/edge encoders and lattice-phase
   augmentation (`model_261123_cnn`), next to its geometric-feature reference
   (`model_261123_geo`) on identical filtered events. Only the encoders and GNN
-  input widths differ. Both drop orientation, which classifies encoder
+  input widths differ. Both use the exotics graph and PID head (six classes,
+  track-track edges extended from 25 to 250 voxels), so they learn the same
+  task as the reco study, and both drop orientation, which classifies encoder
   start/end points that CNN encoders do not produce. Both train 16 events per
   GPU, the most the edge CNN fits on an A100, with three loader workers per
   rank to stay within the Polaris 4096-thread per-user limit. Neither variant

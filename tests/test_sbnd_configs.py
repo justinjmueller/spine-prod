@@ -489,3 +489,22 @@ def test_cli_source_lists_propagate_to_every_sbnd_input_and_report():
     )
     assert stages["evaluate_full_chain"]["source_list"] == validation
     assert stages["report_full_chain"]["dataset"] == validation
+
+
+def exotics_inter_network():
+    return load("model/sbnd/grappa_inter/network_full_chain_261120_exotic.yaml")
+
+
+@pytest.mark.parametrize("variant", ["geo", "cnn"])
+def test_truth_encoder_study_follows_the_exotics_graph_and_pid(variant):
+    """The truth study learns the six-class exotics task on its graph."""
+    exotics = exotics_inter_network()
+    truth = load(f"train/sbnd/grappa_inter/train_261123_{variant}.yaml")
+    grappa = truth["model"]["modules"]["grappa"]
+    assert grappa["graph"] == exotics["graph"]
+    assert grappa["graph"]["max_length"][4] == 250  # track-track, in voxels
+    assert grappa["gnn_model"]["node_pred"] == {"type": 6, "primary": 2}
+    assert set(truth["model"]["modules"]["grappa_loss"]["node_loss"]) == {
+        "type",
+        "primary",
+    }

@@ -1,0 +1,20 @@
+__meta__:
+  kind: fragment
+  version: "261123"
+  date: "2026-11-23"
+  description: SBND grappa_inter standalone geometric network with the exotics kaon class and track-track edges, without orientation
+
+include: model/sbnd/grappa_inter/network_260304.yaml
+
+override:
+  # Exotics graph and PID head (as network_full_chain_261120_exotic), so the
+  # study matches the exotics reco targets. Index 4 is the track-track pair;
+  # extended from 25 to 250 voxels
+  graph.max_length: [500, 500, 0, 0, 250, 25, 25, 0, 0, 0]
+  # Photon, electron, muon, pion, proton + kaon
+  gnn_model.node_pred.type: 6
+
+# Orientation classifies the node encoder's start/end points, which only the
+# geometric encoder (add_points) produces; see model_261123_geo
+remove:
+  - gnn_model.node_pred.orient

@@ -658,11 +658,18 @@ The CNN encoder (`encoder_cnn_261123`) follows arXiv:2007.01335 (sec. III.2),
 shallower: 32 filters widening to 160 over depth 5, two residual blocks per
 level, average pooling and a 64-feature projection. `lattice.period: auto`
 draws an independent lattice phase per image and axis during training only.
-Everything else (graph, five PID classes, objectives, optimizer, early stopping)
-is the 261029 standalone recipe, so the comparison is one-to-one, with one
-exception applied to both variants: orientation is dropped. It classifies the
-node encoder's start/end points, which only the geometric encoder produces, so
-`model_261123_geo` is the 261029 model without the orientation head and loss.
+Everything else (objectives, optimizer, early stopping) is the 261029
+standalone recipe, so the comparison is one-to-one, with two changes applied to
+both variants through the shared `network_261123_geo`:
+
+- The graph and PID head follow the exotics network
+  (`network_full_chain_261120_exotic`): six PID classes (kaon added) and
+  track-track edges extended from 25 to 250 voxels. Truth and reco study
+  variants therefore learn the same task as the exotics reco targets.
+- Orientation is dropped. It classifies the node encoder's start/end points,
+  which only the geometric encoder produces, so `model_261123_geo` has no
+  orientation head or loss.
+
 Nothing is cached: precomputed particle-graph features bypass the encoders. Both
 variants train 16 events per GPU (64 on a four-GPU node): the edge CNN encodes one image per
 particle pair, peaking at 24-30 GB per A100 at that size, and 128 per GPU

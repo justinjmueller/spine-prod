@@ -6,8 +6,10 @@
 # graphs and features live; nothing is cached. Precomputed particle-graph
 # features bypass the encoders, so they cannot train a CNN. The two variants
 # differ only in their node/edge encoders and the GNN input widths, so the
-# comparison is one-to-one. Both train PID, primary and edge grouping without
-# orientation, which needs encoder start/end points that CNNs do not produce.
+# comparison is one-to-one. Both use the exotics graph and PID head (kaon class,
+# track-track edges extended from 25 to 250 voxels) and train PID, primary and
+# edge grouping without orientation, which needs encoder start/end points that
+# CNNs do not produce.
 # Neither trainer declares a warm-start map: both always train from scratch, and
 # the pipeline rejects --warm-start. Each best checkpoint is then scored on the
 # held-out half of the validation list. This first revision checks that the CNN

@@ -2,14 +2,16 @@ __meta__:
   kind: fragment
   version: "261123"
   date: "2026-11-23"
-  description: SBND grappa_inter standalone geometric reference without orientation
+  description: SBND grappa_inter standalone geometric reference with exotics six-class PID and track-track edges, without orientation
 
 include: model/sbnd/grappa_inter/model_261029.yaml
+
+override:
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261123_geo.yaml"
 
 # Orientation classifies the node encoder's start/end points, which only the
 # geometric encoder (add_points) produces. Pure CNN encoders cannot supply them,
 # so the encoder study drops orientation from both variants to keep the
 # objectives identical: PID, primary and edge grouping.
 remove:
-  - model.modules.grappa.gnn_model.node_pred.orient
   - model.modules.grappa_loss.node_loss.orient
