@@ -1,6 +1,6 @@
 # Six-class (kaon) interaction GrapPA for SBND exotics reconstruction, with
-# track-track edges extended to 250 cm. Supply its destination with CLI
-# --workspace.
+# track-track edges extended from 25 to 250 voxels. Supply its destination with
+# CLI --workspace.
 #
 # Every upstream module was transfer-trained outside spine-prod (exotics Gen2):
 # deghosting, UResNet-PPN and Graph-SPICE share one frozen checkpoint, and

@@ -7,7 +7,7 @@ __meta__:
 include: model/sbnd/grappa_inter/network_full_chain_260304.yaml
 
 override:
-  # Index 4 is the track-track pair; extended from 25 to 250 cm
+  # Index 4 is the track-track pair; extended from 25 to 250 voxels
   graph.max_length: [500, 500, 0, 0, 250, 25, 25, 0, 0, 0]
   # Photon, electron, muon, pion, proton + kaon
   gnn_model.node_pred.type: 6
