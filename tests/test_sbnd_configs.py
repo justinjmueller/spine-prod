@@ -495,6 +495,25 @@ def exotics_inter_network():
     return load("model/sbnd/grappa_inter/network_full_chain_261120_exotic.yaml")
 
 
+GRAPPA_INTER_AUGMENT_MODS = (
+    "augment_grappa_inter",
+    "node_dropout_grappa_inter",
+    "edge_dropout_grappa_inter",
+)
+
+
+@pytest.mark.parametrize("name", GRAPPA_INTER_AUGMENT_MODS)
+def test_grappa_inter_augment_mods_merge_instead_of_override(name):
+    """Overrides cannot create the missing augment block and would be skipped."""
+    import yaml
+
+    path = CONFIG / f"train/sbnd/modifier/{name}/mod_{name}_261203.yaml"
+    mod = yaml.safe_load(path.read_text())
+    assert mod["__meta__"]["kind"] == "mod" and mod["__meta__"]["name"] == name
+    assert "override" not in mod
+    assert list(mod["model"]["modules"]["grappa"]) == ["augment"]
+
+
 @pytest.mark.parametrize("variant", ["geo", "cnn"])
 def test_truth_encoder_study_follows_the_exotics_graph_and_pid(variant):
     """The truth study learns the six-class exotics task on its graph."""

@@ -1,0 +1,21 @@
+__meta__:
+  kind: mod
+  version: "261203"
+  date: "2026-12-03"
+  description: SBND interaction GrapPA independent node dropout
+  name: node_dropout_grappa_inter
+  applies_to:
+    - mc
+
+# Drop 10% of nodes independently, keeping at least one per event. Replaces,
+# rather than composes with, augment_grappa_inter (both set node_dropout).
+# Deep-merged content rather than an override: SPINE overrides cannot create
+# the missing augment parent, and replacing the whole mapping would drop the
+# other GrapPA augmentation mods when they are combined.
+model:
+  modules:
+    grappa:
+      augment:
+        node_dropout:
+          probability: 0.10
+          keep_one: true

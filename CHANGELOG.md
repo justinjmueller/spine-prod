@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Added SBND interaction GrapPA augmentation mods `augment_grappa_inter`
+  (ancestor-group node dropout), `node_dropout_grappa_inter` and
+  `edge_dropout_grappa_inter`, written as deep-merged content so they apply and
+  combine.
 - Added the SBND interaction GrapPA CNN encoder study
   `pipelines/sbnd/grappa_inter_cnn_261123.yaml`: standalone truth-group training
   from scratch with sparse residual CNN node/edge encoders and lattice-phase

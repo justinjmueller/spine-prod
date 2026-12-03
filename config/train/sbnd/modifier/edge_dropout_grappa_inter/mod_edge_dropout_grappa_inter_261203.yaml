@@ -1,0 +1,19 @@
+__meta__:
+  kind: mod
+  version: "261203"
+  date: "2026-12-03"
+  description: SBND interaction GrapPA random edge dropout
+  name: edge_dropout_grappa_inter
+  applies_to:
+    - mc
+
+# Drop 5% of undirected edges; composes with either node-dropout mod.
+# Deep-merged content rather than an override: SPINE overrides cannot create
+# the missing augment parent, and replacing the whole mapping would drop the
+# other GrapPA augmentation mods when they are combined.
+model:
+  modules:
+    grappa:
+      augment:
+        edge_dropout:
+          probability: 0.05

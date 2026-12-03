@@ -1,0 +1,23 @@
+__meta__:
+  kind: mod
+  version: "261203"
+  date: "2026-12-03"
+  description: SBND interaction GrapPA ancestor-group node dropout
+  name: augment_grappa_inter
+  applies_to:
+    - mc
+
+# Drop complete ancestor trees: 10% per ancestor, keeping at least one per event.
+# Cache trainers need cached particle_graph_node_dropout_group_ids; live truth
+# trainers derive ancestors from their cluster labels.
+# Deep-merged content rather than an override: SPINE overrides cannot create
+# the missing augment parent, and replacing the whole mapping would drop the
+# other GrapPA augmentation mods when they are combined.
+model:
+  modules:
+    grappa:
+      augment:
+        node_dropout:
+          probability: 0.10
+          group_by: ancestor
+          keep_one: true
