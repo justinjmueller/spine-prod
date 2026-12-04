@@ -753,6 +753,37 @@ augmentation (`io.loader.dataset.augment.response` on `data_calib`) also works
 with this cache, but only for the CNN, because the geometric features are
 precomputed.
 
+### SBND interaction GrapPA augmentation family (`261204`)
+
+`sbnd/grappa_inter_augment_exotic_261204.yaml` trains the exotic baseline with
+one graph augmentation at a time. Launch it in the exotics workspace after
+`grappa_inter_cnn_reco_261203` has published `particle_graphs_ancestry` to both
+cache repositories.
+
+The trainer, `train_from_particle_cache_261204_exotic_ancestry`, is the exotic
+baseline reading `particle_graphs_ancestry` with the ancestor groups loaded;
+model, orientation, batch, seed and schedule are unchanged. A variant is one
+mod plus a probability set by its stage, and every run trains from scratch
+(the pipeline rejects `--warm-start`).
+
+| Test | Stages | Mod | Probability set |
+| --- | --- | --- | --- |
+| Random node dropout | `train_grappa_inter_node_dropout_{p10,p50}` | `node_dropout_grappa_inter` | `augment.node_dropout.probability` |
+| Random edge dropout | `train_grappa_inter_edge_dropout_{p10,p50}` | `edge_dropout_grappa_inter` | `augment.edge_dropout.probability` |
+| Ancestor dropout | `train_grappa_inter_ancestor_dropout_{p10,p50}` | `augment_grappa_inter` | `augment.node_dropout.probability` |
+
+Run any subset of variants:
+
+```bash
+./spine-prod/submit.py --pipeline spine-prod/pipelines/sbnd/grappa_inter_augment_exotic_261204.yaml \
+  --workspace $WS --select-stage train_grappa_inter_ancestor_dropout_p10
+```
+
+Training logs, TensorBoard events and weights land in
+`train/grappa_inter_<variant>`. To add a probability, add one entry to
+`collections.probabilities`; to add an augmentation, add a mod under
+`config/train/sbnd/modifier/` and one train template.
+
 ### Launch SBND on S3DF
 
 Use the standard submit entry point with S3DF-local source lists:

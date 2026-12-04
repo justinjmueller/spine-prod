@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Added the SBND interaction GrapPA augmentation family
+  `pipelines/sbnd/grappa_inter_augment_exotic_261204.yaml`: random node, random
+  edge and ancestor-tree dropout, each at p = 0.10 and 0.50, trained from
+  scratch on the exotic baseline (`train_from_particle_cache_261204_exotic_ancestry`,
+  which reads `particle_graphs_ancestry`). Variants are templated from one
+  probability collection.
 - Added the SBND interaction GrapPA reco encoder study
   `pipelines/sbnd/grappa_inter_cnn_reco_261203.yaml`, run in an existing
   exotics workspace. It re-materializes the exotics particle graphs into a new

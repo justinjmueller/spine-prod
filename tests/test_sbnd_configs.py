@@ -621,3 +621,55 @@ def test_reco_encoder_study_reuses_the_truth_study_networks(variant):
     assert reco_grappa["graph"] == grappa["graph"]
     if variant == "cnn":
         assert reco_grappa == grappa
+
+
+def test_augment_family_trainer_is_the_exotic_baseline_on_the_ancestry_stage():
+    """Only the cache stage and the ancestor groups differ from the baseline."""
+    baseline = load("train/sbnd/grappa_inter/train_from_particle_cache_261120_exotic.yaml")
+    ancestry = load(
+        "train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml"
+    )
+
+    dataset = ancestry["io"]["loader"]["dataset"]
+    assert dataset.pop("stage") == "particle_graphs_ancestry"
+    assert dataset["keys"].pop() == "particle_graph_node_dropout_group_ids"
+    assert (
+        ancestry["model"]["network_input"].pop("node_dropout_group_ids")
+        == "particle_graph_node_dropout_group_ids"
+    )
+    baseline["io"]["loader"]["dataset"].pop("stage")
+    assert ancestry == baseline
+
+
+AUGMENT_FAMILY = {
+    "node_dropout": ("node_dropout_grappa_inter:261203", "node_dropout"),
+    "edge_dropout": ("edge_dropout_grappa_inter:261203", "edge_dropout"),
+    "ancestor_dropout": ("augment_grappa_inter:261203", "node_dropout"),
+}
+
+
+def test_augment_family_variants_differ_only_in_mod_and_probability():
+    pipeline = PipelineDefinition.load(
+        ROOT / "pipelines/sbnd/grappa_inter_augment_exotic_261204.yaml",
+        workspace_override="/tmp/sbnd-augment-family",
+    )
+    stages = {stage["name"]: stage for stage in pipeline.stages}
+    shared = ("config", "source", "val_source", "val_entry_fraction_range")
+    reference = stages["train_grappa_inter_ancestor_dropout_p10"]
+
+    for kind, (mod, block) in AUGMENT_FAMILY.items():
+        for name, value in (("p10", "0.10"), ("p50", "0.50")):
+            train = stages[f"train_grappa_inter_{kind}_{name}"]
+            assert train["apply_mods"] == [mod]
+            assert train["set"] == [
+                f"model.modules.grappa.augment.{block}.probability={value}"
+            ]
+            assert "warm_start" not in train
+            assert all(train[key] == reference[key] for key in shared)
+
+    # The family is training only: six variants, nothing else
+    assert sorted(stages) == sorted(
+        f"train_grappa_inter_{kind}_{name}"
+        for kind in AUGMENT_FAMILY
+        for name in ("p10", "p50")
+    )

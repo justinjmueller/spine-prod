@@ -1,0 +1,81 @@
+# GrapPA-Inter graph augmentation family for the SBND exotics: node, edge and
+# ancestor-tree dropout, each at every probability in `probabilities`. Launch it
+# with --workspace set to the full_chain_261120_exotic workspace once
+# grappa_inter_cnn_reco_261203 has published the particle_graphs_ancestry stage
+# to both cache repositories.
+#
+# Every trainer is the exotic baseline (train_from_particle_cache_261120_exotic)
+# read from particle_graphs_ancestry, whose graphs, features and targets match
+# particle_aggregation and which adds each node's ancestor. A variant is one
+# augmentation mod plus its probability, set per stage; nothing else differs.
+# All train from scratch: no stage declares a warm-start map, so the pipeline
+# rejects --warm-start.
+#
+# Add a probability with one `probabilities` entry; add an augmentation with
+# one train template. Select runs with --select-stage, e.g.
+# train_grappa_inter_ancestor_dropout_p10.
+
+workspace: null
+
+variables:
+  trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+  train_cache: ${workspace}/cache/train.spine-cache
+  validation_cache: ${workspace}/cache/validation.spine-cache
+
+collections:
+  # Quoted: values are embedded in `set` strings
+  probabilities:
+    - name: p10
+      value: "0.10"
+    - name: p50
+      value: "0.50"
+
+defaults:
+  profile: anl_polaris_capacity_full
+  time: "06:00:00"
+
+stages:
+  # Drop each node independently, keeping at least one per event.
+  - name: train_grappa_inter_node_dropout_${p.name}
+    for_each:
+      collection: probabilities
+      as: p
+    config: ${trainer}
+    stage: train
+    apply_mods: ["node_dropout_grappa_inter:261203"]
+    set: ["model.modules.grappa.augment.node_dropout.probability=${p.value}"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_node_dropout_${p.name}
+    tensorboard: true
+
+  # Drop each undirected edge independently.
+  - name: train_grappa_inter_edge_dropout_${p.name}
+    for_each:
+      collection: probabilities
+      as: p
+    config: ${trainer}
+    stage: train
+    apply_mods: ["edge_dropout_grappa_inter:261203"]
+    set: ["model.modules.grappa.augment.edge_dropout.probability=${p.value}"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_edge_dropout_${p.name}
+    tensorboard: true
+
+  # Drop whole ancestor trees, keeping at least one node per event.
+  - name: train_grappa_inter_ancestor_dropout_${p.name}
+    for_each:
+      collection: probabilities
+      as: p
+    config: ${trainer}
+    stage: train
+    apply_mods: ["augment_grappa_inter:261203"]
+    set: ["model.modules.grappa.augment.node_dropout.probability=${p.value}"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_ancestor_dropout_${p.name}
+    tensorboard: true

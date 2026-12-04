@@ -1,0 +1,22 @@
+__meta__:
+  kind: bundle
+  version: "261204"
+  date: "2026-12-04"
+  description: SBND six-class grappa_inter training from the exotics particle graphs with cached ancestor dropout groups
+
+# The exotic baseline trainer (train_from_particle_cache_261120_exotic) read
+# from the particle_graphs_ancestry stage instead of particle_aggregation. Both
+# stages are built from the same fragments with the same GrapPA shower/track
+# snapshots, so the graphs, features and targets are identical; only the
+# ancestor group of each node is added. Model, objectives (orientation
+# included), batch and policy stay exactly the baseline's, so this bundle
+# without a mod reproduces the baseline and with a dropout mod isolates the
+# augmentation.
+include: train/sbnd/grappa_inter/train_from_particle_cache_261120_exotic.yaml
+
+override:
+  io.loader.dataset.stage: particle_graphs_ancestry
+  io.loader.dataset.keys+:
+    - particle_graph_node_dropout_group_ids
+  # Consumed only by grouped node dropout (augment_grappa_inter mod)
+  model.network_input.node_dropout_group_ids: particle_graph_node_dropout_group_ids

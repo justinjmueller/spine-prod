@@ -2329,6 +2329,13 @@ def test_all_training_pipelines_declare_full_chain_warm_start_namespaces():
         "train_grappa_inter_cnn": None,
         "train_grappa_inter_reco_geo": None,
         "train_grappa_inter_reco_cnn": None,
+        # Exotic graph augmentation family: always from scratch
+        "train_grappa_inter_node_dropout_p10": None,
+        "train_grappa_inter_node_dropout_p50": None,
+        "train_grappa_inter_edge_dropout_p10": None,
+        "train_grappa_inter_edge_dropout_p50": None,
+        "train_grappa_inter_ancestor_dropout_p10": None,
+        "train_grappa_inter_ancestor_dropout_p50": None,
     }
     pipeline_root = Path(__file__).parent.parent / "pipelines"
     training_pipeline_count = 0
