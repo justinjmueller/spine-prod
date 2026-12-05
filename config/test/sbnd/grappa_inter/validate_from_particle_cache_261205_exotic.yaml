@@ -1,0 +1,25 @@
+__meta__:
+  kind: bundle
+  version: "261205"
+  date: "2026-12-05"
+  description: SBND six-class grappa_inter standalone validation on cached exotics particle graphs
+
+# The ancestry trainer's model and cached inputs (the particle_graphs_ancestry
+# stage) with training removed, for spine-prod standalone validation
+# (stage: validation). spine-prod passes every checkpoint of a training run as
+# the weight list and the log directory, and SPINE writes one
+# inference_log-<iteration>.csv per checkpoint with the loss, accuracy and
+# count of every objective, the same quantities the in-training validation
+# records. Graph augmentation is training-only, so one config validates the
+# baseline and every dropout variant.
+include: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+
+override:
+  # One sequential pass over the selected entries per checkpoint
+  base.iterations: -1
+
+remove:
+  - base.epochs
+  - io.loader.sampler
+  - train
+  - validation

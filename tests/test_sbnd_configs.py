@@ -673,3 +673,194 @@ def test_augment_family_variants_differ_only_in_mod_and_probability():
         for kind in AUGMENT_FAMILY
         for name in ("p10", "p50")
     )
+
+
+GENIE_CACHE_FIELDS = (
+    "kind",
+    "operation",
+    "config",
+    "cache_stage",
+    "in_place",
+    "module_weight",
+    "cpus_per_task",
+    "workers",
+    "profile",
+    "time",
+)
+
+
+def test_genie_samples_are_cached_like_the_exotics_validation_split():
+    """Each GENIE sample repeats the exotics caching stages, without the filter."""
+    exotic = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/full_chain_261120_exotic.yaml",
+            workspace_override="/tmp/sbnd-genie",
+        ).stages
+    }
+    pinned_stages = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/grappa_inter_cnn_reco_261203.yaml",
+            workspace_override="/tmp/sbnd-genie",
+        ).stages
+    }
+    genie = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/grappa_inter_genie_261205.yaml",
+            workspace_override="/tmp/sbnd-genie",
+        ).stages
+    }
+    reference = {
+        "cache_{}_deghosting": exotic["cache_validation_deghosting"],
+        "cache_{}_segmentation": exotic["cache_validation_segmentation"],
+        "cache_{}_fragment_graphs": exotic["cache_validation_fragment_graphs"],
+        "cache_{}_particle_graphs_ancestry": pinned_stages[
+            "cache_validation_particle_graphs_ancestry"
+        ],
+    }
+    assert not [name for name in genie if name.startswith(("scan_", "build_"))]
+    assert "depends_on" not in genie["cache_genie_full_deghosting"]
+    for sample in ("genie_full", "genie_kaon"):
+        for pattern, expected in reference.items():
+            stage = genie[pattern.format(sample)]
+            for field in GENIE_CACHE_FIELDS:
+                assert stage.get(field) == expected.get(field), (stage["name"], field)
+            assert stage.get("ntasks") == expected.get("ntasks")
+            # Every entry is cached: no event-size selection
+            assert "entry_filter" not in stage
+            if "cache_repository" in stage:
+                assert stage["cache_repository"] == (
+                    f"/tmp/sbnd-genie/cache/{sample}.spine-cache"
+                )
+
+
+def test_genie_validation_mirrors_the_in_training_validation():
+    """Every run is validated on each GENIE cache as it is on the exotics cache."""
+    genie = PipelineDefinition.load(
+        ROOT / "pipelines/sbnd/grappa_inter_genie_261205.yaml",
+        workspace_override="/tmp/sbnd-genie",
+    ).stages
+    augment = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/grappa_inter_augment_exotic_261204.yaml",
+            workspace_override="/tmp/sbnd-genie",
+        ).stages
+    }
+    validator = "test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml"
+    validations = [stage for stage in genie if stage.get("stage") == "validation"]
+    run_dirs = {stage["run_dir"] for stage in augment.values()} | {
+        "/tmp/sbnd-genie/train/grappa_inter"
+    }
+    assert len(validations) == 2 * len(run_dirs)
+    for stage in validations:
+        sample = stage["validation_name"]
+        assert stage["name"].endswith(f"_{sample}")
+        assert stage["config"] == validator
+        assert stage["source"] == f"/tmp/sbnd-genie/cache/{sample}.spine-cache"
+        assert stage["depends_on"] == [f"cache_{sample}_particle_graphs_ancestry"]
+        assert stage["run_dir"] in run_dirs
+        # The same half of each cache the trainers validate on
+        assert stage["entry_fraction_range"] == next(
+            iter(augment.values())
+        )["val_entry_fraction_range"]
+
+
+def test_genie_validator_is_the_ancestry_trainer_without_training():
+    trainer = load(
+        "train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml"
+    )
+    validator = load(
+        "test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml"
+    )
+    assert "train" not in validator and "validation" not in validator
+    assert validator["base"].pop("iterations") == -1
+    for config in (trainer, validator):
+        config.pop("train", None)
+        config.pop("validation", None)
+        config["base"].pop("epochs", None)
+        config["io"]["loader"].pop("sampler", None)
+    assert validator == trainer
+
+
+def test_genie_evaluations_score_each_best_checkpoint_on_held_out_halves():
+    """Logit and full-chain evaluations cover every run and sample alike."""
+    stages = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/grappa_inter_genie_261205.yaml",
+            workspace_override="/tmp/sbnd-genie",
+        ).stages
+    }
+    exotic = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/full_chain_261120_exotic.yaml",
+            workspace_override="/tmp/sbnd-genie",
+        ).stages
+    }
+    runs = sorted(
+        name[len("export_full_chain_"):]
+        for name in stages
+        if name.startswith("export_full_chain_")
+    )
+    assert len(runs) == 7
+    caches = {
+        "exotics": "/tmp/sbnd-genie/cache/validation.spine-cache",
+        "genie_full": "/tmp/sbnd-genie/cache/genie_full.spine-cache",
+        "genie_kaon": "/tmp/sbnd-genie/cache/genie_kaon.spine-cache",
+    }
+    for run in runs:
+        export = stages[f"export_full_chain_{run}"]
+        best = export["module_weight"]["grappa_inter"]
+        assert best.endswith("/weights/snapshot-best.ckpt")
+        reference = exotic["export_full_chain_weights"]
+        assert export["config"] == reference["config"]
+        for module in ("uresnet_deghost", "uresnet_ppn", "graph_spice"):
+            assert export["module_weight"][module] == reference["module_weight"][module]
+
+        for sample, cache in caches.items():
+            logits = stages[f"evaluate_logits_{run}_{sample}"]
+            assert logits["source"] == cache
+            assert logits["weight_path"] == best
+            assert logits["entry_fraction_range"] == [0.5, 1.0]
+            assert logits["output"].endswith(f"/{sample}/{run}.h5")
+
+            evaluate = stages[f"evaluate_full_chain_{run}_{sample}"]
+            report = stages[f"report_full_chain_{run}_{sample}"]
+            for field in ("config", "entry_fraction_range", "in_place", "num_workers",
+                          "ntasks", "time"):
+                assert evaluate[field] == exotic["evaluate_full_chain"][field], field
+            assert evaluate["weight_path"] == export["export_weights"]
+            assert report["config"] == exotic["report_full_chain"]["config"]
+            assert report["dataset"] == evaluate["source_list"]
+            assert report["input_dir"] == f"{evaluate['run_dir']}/latest"
+            assert report["dataset_selection"] == exotic["report_full_chain"][
+                "dataset_selection"
+            ]
+
+    # The exotics full-chain evaluation reads the split the exotics pipeline does
+    assert (
+        stages[f"evaluate_full_chain_{runs[0]}_exotics"]["source_list"]
+        == exotic["evaluate_full_chain"]["source_list"]
+    )
+
+
+def test_logit_writer_adds_only_an_hdf5_writer_to_the_validator():
+    validator = load(
+        "test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml"
+    )
+    writer = load(
+        "test/sbnd/grappa_inter/evaluate_logits_from_particle_cache_261205_exotic.yaml"
+    )
+    io = writer["io"].pop("writer")
+    assert io["provider"] == "hdf5"
+    assert {"node_type_pred", "node_primary_pred", "edge_pred"} <= set(io["keys"])
+    cached = set(validator["io"]["loader"]["dataset"]["keys"])
+    written_inputs = {key for key in io["keys"] if key.startswith("particle_graph_")}
+    assert written_inputs <= cached
+    assert writer["base"].pop("unwrap") is True
+    validator["base"].pop("unwrap")
+    assert writer == validator

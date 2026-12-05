@@ -1,0 +1,37 @@
+__meta__:
+  kind: bundle
+  version: "261205"
+  date: "2026-12-05"
+  description: SBND six-class grappa_inter raw node/edge logits with cached targets, written to HDF5
+
+# The standalone validator (the ancestry trainer without training) with an HDF5
+# writer. For every entry it stores the GNN's raw outputs (logits, before any
+# softmax or post-processing) next to the cached supervision, so confusion
+# matrices, calibration and ROC curves can be computed offline from pooled
+# counts. The configured losses still run and log per-batch CSV metrics.
+include: test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml
+
+override:
+  # The writer stores per-entry products
+  base.unwrap: true
+  io.writer:
+    provider: hdf5
+    file_name:
+    overwrite: true
+    keys:
+      # Graph, as cached
+      - particle_graph_edge_index
+      # Raw model outputs (logits)
+      - node_type_pred
+      - node_primary_pred
+      - node_orient_pred
+      - edge_pred
+      # Cached supervision and validity masks
+      - particle_graph_node_type_target
+      - particle_graph_node_type_valid
+      - particle_graph_node_primary_target
+      - particle_graph_node_primary_valid
+      - particle_graph_node_orient_target
+      - particle_graph_node_orient_valid
+      - particle_graph_edge_target
+      - particle_graph_edge_valid

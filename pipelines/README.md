@@ -784,6 +784,61 @@ Training logs, TensorBoard events and weights land in
 `collections.probabilities`; to add an augmentation, add a mod under
 `config/train/sbnd/modifier/` and one train template.
 
+### SBND interaction GrapPA GENIE validation (`261205`)
+
+`sbnd/grappa_inter_genie_261205.yaml` validates the exotics interaction GrapPA
+runs on two GENIE samples: `genie_full` (BNB full flux with cosmics) and
+`genie_kaon` (kaon-exclusive). Launch it in the exotics workspace that holds the
+training runs. Each sample is a list of merged LArCV files
+(`datasets/v10_14_02/genie-full/files.txt`, `genie-kaon/files.txt`).
+
+Each sample is cached in full, with no space-point filter, so no event-size
+selection shapes the GENIE kinematics (the exotics splits drop events with 500k
+points or more). Otherwise the stages are those of the exotics splits: the
+frozen exotics deghosting, segmentation and Graph-SPICE stages, then `particle_graphs_ancestry` (the six-class particle graphs with
+node membership and shapes for the CNN encoder) with the same GrapPA
+shower/track snapshots, into `cache/<sample>.spine-cache`. The validation stages then run the
+standalone validation of every checkpoint of each training run on the first
+half of each cache, the same selection the in-training validation uses.
+
+| Step | Stages |
+| --- | --- |
+| Cache a sample | `cache_<sample>_{deghosting,segmentation,fragment_graphs,particle_graphs_ancestry}` |
+| Validate one run | `validate_<run>_<sample>`, run in `baseline`, `{node,edge,ancestor}_dropout_{p10,p50}` |
+
+```bash
+# Cache both samples (the stages chain through their dependencies)
+./spine-prod/submit.py --pipeline spine-prod/pipelines/sbnd/grappa_inter_genie_261205.yaml \
+  --workspace $WS --select-stage cache_genie_full_deghosting cache_genie_full_segmentation \
+  cache_genie_full_fragment_graphs cache_genie_full_particle_graphs_ancestry
+
+# Validate the baseline and ancestor dropout on both samples
+./spine-prod/submit.py --pipeline spine-prod/pipelines/sbnd/grappa_inter_genie_261205.yaml \
+  --workspace $WS --select-stage validate_baseline_genie_full validate_baseline_genie_kaon \
+  validate_ancestor_dropout_p10_genie_full validate_ancestor_dropout_p10_genie_kaon
+```
+
+Each checkpoint gets one `inference_log-<iteration>.csv` under
+`train/<run>/validation/<sample>/`, one-to-one with the in-training validation
+points; `TrainDrawer` reads them with its default validation prefixes. A
+validation stage needs its run to have checkpoints when submitted, and a rerun
+validates only checkpoints without a complete log, so it can follow a run that
+is still training.
+
+Two evaluations score each run's `snapshot-best.ckpt` on the held-out half
+`[0.5, 1.0]` of the exotics validation split and of each GENIE sample:
+
+| Evaluation | Stages | Output |
+| --- | --- | --- |
+| GNN logits on the cached graphs | `evaluate_logits_<run>_<sample>` | `metrics/grappa_inter_logits/<sample>/<run>.h5`: raw node (`node_type_pred`, `node_primary_pred`, `node_orient_pred`) and edge (`edge_pred`) logits with the cached targets and validity masks |
+| Standard full chain | `export_full_chain_<run>`, `evaluate_full_chain_<run>_<sample>`, `report_full_chain_<run>_<sample>` | `metrics/full_chain_<sample>/<run>/report/artifacts`: `spine-report` summary and plots |
+
+Here `<sample>` is `exotics`, `genie_full` or `genie_kaon`. The logit files
+hold the network output before any softmax or post-processing, for offline
+confusion matrices from pooled counts, calibration and ROC curves. The full
+chain uses the frozen exotics upstream with the run's interaction GrapPA and
+the `full_chain_261120_exotic` evaluation and report configurations.
+
 ### Launch SBND on S3DF
 
 Use the standard submit entry point with S3DF-local source lists:

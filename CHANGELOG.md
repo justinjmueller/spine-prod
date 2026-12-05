@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Added the SBND interaction GrapPA GENIE validation pipeline
+  `pipelines/sbnd/grappa_inter_genie_261205.yaml`: caches every entry of the
+  GENIE full-flux and kaon-exclusive samples (no space-point filter, so no
+  event-size selection) through the exotics upstream stages and
+  `particle_graphs_ancestry`, then runs
+  standalone validation of every checkpoint of the baseline and each dropout
+  variant on the first half of each cache, giving validation points one-to-one
+  with the in-training ones. It also scores each run's best checkpoint on the
+  held-out halves of the exotics and GENIE samples twice: raw GNN node/edge
+  logits with cached targets written to HDF5
+  (`evaluate_logits_from_particle_cache_261205_exotic`), and the standard
+  full-chain evaluation and `spine-report`. Adds the validator
+  `validate_from_particle_cache_261205_exotic` (the ancestry trainer without
+  training).
 - Added the SBND interaction GrapPA augmentation family
   `pipelines/sbnd/grappa_inter_augment_exotic_261204.yaml`: random node, random
   edge and ancestor-tree dropout, each at p = 0.10 and 0.50, trained from

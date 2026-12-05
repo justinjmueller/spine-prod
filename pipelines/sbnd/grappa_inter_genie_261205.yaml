@@ -1,0 +1,342 @@
+# GENIE validation of the SBND exotics interaction GrapPA runs. Launch it with
+# --workspace set to the full_chain_261120_exotic workspace, which holds the
+# training runs (train/grappa_inter*) and the exotics caches.
+#
+# Each GENIE sample is a list of merged LArCV files (genie-full: BNB full flux
+# with cosmics; genie-kaon: kaon-exclusive). Every entry is cached, with no
+# space-point filter, so no event-size selection shapes the GENIE kinematics
+# (the exotics splits drop events with 500k points or more). The stages are
+# otherwise those of the exotics splits: the frozen exotics deghosting,
+# segmentation and Graph-SPICE stages, then the six-class
+# particle graphs built with the same GrapPA shower/track snapshots, published
+# as particle_graphs_ancestry like the exotics splits. That stage is the one
+# every exotics trainer reads: it adds node membership and shapes (needed by
+# the CNN encoder) and ancestor groups (one integer per node) to the graphs,
+# features and targets of particle_aggregation, which is skipped.
+#
+# The validation stages then rerun each training run's validation on every
+# checkpoint, over the first half of each GENIE cache (the same [0.0, 0.5]
+# selection the in-training validation uses on the exotics cache). Results are
+# one CSV per checkpoint, inference_log-<iteration>.csv, under
+# <run>/validation/<sample>/, one-to-one with the in-training validation
+# points; SPINE's TrainDrawer reads them directly. Rerunning a stage validates
+# only checkpoints that have no log yet, so it can follow a run still training.
+#
+# Two evaluations then score each run's best checkpoint (snapshot-best.ckpt) on
+# the held-out half [0.5, 1.0] of the exotics validation split and of each GENIE
+# sample:
+# - evaluate_logits_*: the GNN alone on the cached graphs, writing raw node and
+#   edge logits with the cached targets to metrics/grappa_inter_logits/<sample>/
+#   <run>.h5 for offline confusion matrices, calibration and ROC curves.
+# - export_full_chain_* / evaluate_full_chain_* / report_full_chain_*: the
+#   standard full-chain evaluation and spine-report (as full_chain_261120_exotic)
+#   with the run's interaction GrapPA, under metrics/full_chain_<sample>/<run>/.
+#
+# Select stages explicitly: a validation stage needs its training run to have
+# checkpoints when it is submitted.
+
+workspace: null
+
+variables:
+  datasets: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02
+  exotics_weights: /lus/eagle/projects/neutrinoGPU/aliciavr/SPINE/exotics-training/Gen2/weights
+  upstream_weight: ${exotics_weights}/transfer_graph_spice/snapshot-92999.ckpt
+  # The GrapPA shower/track snapshots that built the exotics caches
+  grappa_shower_weight: ${exotics_weights}/transfer_grappa_shower/snapshot-143999.ckpt
+  grappa_track_weight: ${exotics_weights}/transfer_grappa_track/snapshot-66149.ckpt
+  validator: test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml
+  logit_writer: test/sbnd/grappa_inter/evaluate_logits_from_particle_cache_261205_exotic.yaml
+  # Merged LArCV source lists: exotics validation split and the GENIE samples
+  exotics_source_list: ${datasets}/mixed/test/files.txt
+  genie_full_source_list: ${datasets}/genie-full/files.txt
+  genie_kaon_source_list: ${datasets}/genie-kaon/files.txt
+
+collections:
+  # Validation-only splits, cached unfiltered
+  samples:
+    - name: genie_full
+      source_list: ${genie_full_source_list}
+      cache_tasks: 1
+      cache_dir: ${workspace}/cache/genie_full
+      cache_repository: ${workspace}/cache/genie_full.spine-cache
+    - name: genie_kaon
+      source_list: ${genie_kaon_source_list}
+      cache_tasks: 1
+      cache_dir: ${workspace}/cache/genie_kaon
+      cache_repository: ${workspace}/cache/genie_kaon.spine-cache
+
+  # Training runs to validate (run directories under ${workspace}/train)
+  runs:
+    - name: baseline
+      dir: grappa_inter
+    - name: node_dropout_p10
+      dir: grappa_inter_node_dropout_p10
+    - name: node_dropout_p50
+      dir: grappa_inter_node_dropout_p50
+    - name: edge_dropout_p10
+      dir: grappa_inter_edge_dropout_p10
+    - name: edge_dropout_p50
+      dir: grappa_inter_edge_dropout_p50
+    - name: ancestor_dropout_p10
+      dir: grappa_inter_ancestor_dropout_p10
+    - name: ancestor_dropout_p50
+      dir: grappa_inter_ancestor_dropout_p50
+
+defaults:
+  profile: anl_polaris_capacity
+  time: "06:00:00"
+
+stages:
+  # Materialize calibrated deghosted data with the frozen exotics deghoster.
+  - name: cache_${sample.name}_deghosting
+    for_each:
+      collection: samples
+      as: sample
+    config: cache/sbnd/uresnet_deghost/deghosting_261120_exotic.yaml
+    source_list: ${sample.source_list}
+    run_dir: ${sample.cache_dir}/deghosting
+    output: ${sample.cache_repository}
+    cache_repository: ${sample.cache_repository}
+    cache_stage: deghosting
+    ntasks: ${sample.cache_tasks}
+    module_weight:
+      uresnet_deghost: ${upstream_weight}
+
+  # Append segmentation predictions and MPV-only adapted cluster labels.
+  - name: cache_${sample.name}_segmentation
+    for_each:
+      collection: samples
+      as: sample
+    depends_on: ["cache_${sample.name}_deghosting"]
+    config: cache/sbnd/uresnet_ppn/segmentation_261120_exotic.yaml
+    run_dir: ${sample.cache_dir}/segmentation
+    in_place: true
+    cache_repository: ${sample.cache_repository}
+    cache_stage: segmentation
+    sources:
+      primary:
+        source_list: ${sample.source_list}
+      cache:
+        source: ${sample.cache_repository}
+    ntasks: ${sample.cache_tasks}
+    module_weight:
+      uresnet_ppn: ${upstream_weight}
+
+  # Append Graph-SPICE fragments.
+  - name: cache_${sample.name}_fragment_graphs
+    for_each:
+      collection: samples
+      as: sample
+    depends_on: ["cache_${sample.name}_segmentation"]
+    config: cache/sbnd/graph_spice/fragment_graphs_261120_exotic.yaml
+    run_dir: ${sample.cache_dir}/fragmentation
+    in_place: true
+    cache_repository: ${sample.cache_repository}
+    cache_stage: fragmentation
+    sources:
+      primary:
+        source_list: ${sample.source_list}
+      cache:
+        source: ${sample.cache_repository}
+    ntasks: ${sample.cache_tasks}
+    module_weight:
+      graph_spice: ${upstream_weight}
+
+  # Append the six-class particle graphs with membership, shapes and ancestors.
+  - name: cache_${sample.name}_particle_graphs_ancestry
+    for_each:
+      collection: samples
+      as: sample
+    depends_on: ["cache_${sample.name}_fragment_graphs"]
+    config: cache/sbnd/grappa_shower_track/particle_graphs_261203_exotic.yaml
+    run_dir: ${sample.cache_dir}/particle_graphs_ancestry
+    in_place: true
+    cache_repository: ${sample.cache_repository}
+    cache_stage: particle_graphs_ancestry
+    sources:
+      primary:
+        source_list: ${sample.source_list}
+      cache:
+        source: ${sample.cache_repository}
+    ntasks: ${sample.cache_tasks}
+    module_weight:
+      grappa_shower: ${grappa_shower_weight}
+      grappa_track: ${grappa_track_weight}
+
+  # Validate every checkpoint of each run on the first half of each GENIE cache.
+  - name: validate_${run.name}_genie_full
+    for_each:
+      collection: runs
+      as: run
+    depends_on: [cache_genie_full_particle_graphs_ancestry]
+    config: ${validator}
+    stage: validation
+    validation_name: genie_full
+    source: ${workspace}/cache/genie_full.spine-cache
+    entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/${run.dir}
+
+  - name: validate_${run.name}_genie_kaon
+    for_each:
+      collection: runs
+      as: run
+    depends_on: [cache_genie_kaon_particle_graphs_ancestry]
+    config: ${validator}
+    stage: validation
+    validation_name: genie_kaon
+    source: ${workspace}/cache/genie_kaon.spine-cache
+    entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/${run.dir}
+
+  # Raw GNN logits and cached targets for each run's best checkpoint.
+  - name: evaluate_logits_${run.name}_exotics
+    for_each:
+      collection: runs
+      as: run
+    config: ${logit_writer}
+    time: "02:00:00"
+    source: ${workspace}/cache/validation.spine-cache
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+    output: ${workspace}/metrics/grappa_inter_logits/exotics/${run.name}.h5
+    run_dir: ${workspace}/metrics/grappa_inter_logits/exotics/${run.name}
+
+  - name: evaluate_logits_${run.name}_genie_full
+    for_each:
+      collection: runs
+      as: run
+    depends_on: [cache_genie_full_particle_graphs_ancestry]
+    config: ${logit_writer}
+    time: "02:00:00"
+    source: ${workspace}/cache/genie_full.spine-cache
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+    output: ${workspace}/metrics/grappa_inter_logits/genie_full/${run.name}.h5
+    run_dir: ${workspace}/metrics/grappa_inter_logits/genie_full/${run.name}
+
+  - name: evaluate_logits_${run.name}_genie_kaon
+    for_each:
+      collection: runs
+      as: run
+    depends_on: [cache_genie_kaon_particle_graphs_ancestry]
+    config: ${logit_writer}
+    time: "02:00:00"
+    source: ${workspace}/cache/genie_kaon.spine-cache
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+    output: ${workspace}/metrics/grappa_inter_logits/genie_kaon/${run.name}.h5
+    run_dir: ${workspace}/metrics/grappa_inter_logits/genie_kaon/${run.name}
+
+  # Full chain with each run's interaction GrapPA and the frozen exotics upstream.
+  - name: export_full_chain_${run.name}
+    for_each:
+      collection: runs
+      as: run
+    config: model/sbnd/full_chain/model_261120_exotic.yaml
+    profile: anl_polaris_cpu
+    time: "00:30:00"
+    run_dir: ${workspace}/weights/export_261205_${run.name}
+    export_weights: ${workspace}/weights/full_chain_261205_${run.name}.ckpt
+    module_weight:
+      uresnet_deghost: ${upstream_weight}
+      uresnet_ppn: ${upstream_weight}
+      graph_spice: ${upstream_weight}
+      grappa_shower: ${grappa_shower_weight}
+      grappa_track: ${grappa_track_weight}
+      grappa_inter: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+
+  - name: evaluate_full_chain_${run.name}_exotics
+    for_each:
+      collection: runs
+      as: run
+    depends_on: ["export_full_chain_${run.name}"]
+    config: test/sbnd/full_chain/evaluate_261120_exotic.yaml
+    time: "04:00:00"
+    source_list: ${exotics_source_list}
+    entry_fraction_range: [0.5, 1.0]
+    run_dir: ${workspace}/metrics/full_chain_exotics/${run.name}/raw
+    in_place: true
+    weight_path: ${workspace}/weights/full_chain_261205_${run.name}.ckpt
+    num_workers: 8
+    ntasks: 4
+
+  - name: report_full_chain_${run.name}_exotics
+    for_each:
+      collection: runs
+      as: run
+    kind: report
+    depends_on: ["evaluate_full_chain_${run.name}_exotics"]
+    config: test/sbnd/full_chain/report_261029.yaml
+    input_dir: ${workspace}/metrics/full_chain_exotics/${run.name}/raw/latest
+    output_dir: ${workspace}/metrics/full_chain_exotics/${run.name}/report/artifacts
+    run_dir: ${workspace}/metrics/full_chain_exotics/${run.name}/report
+    checkpoint: ${workspace}/weights/full_chain_261205_${run.name}.ckpt
+    dataset: ${exotics_source_list}
+    dataset_selection:
+      entry_fraction_range: [0.5, 1.0]
+    profile: anl_polaris_cpu
+    time: "00:30:00"
+
+  - name: evaluate_full_chain_${run.name}_genie_full
+    for_each:
+      collection: runs
+      as: run
+    depends_on: ["export_full_chain_${run.name}"]
+    config: test/sbnd/full_chain/evaluate_261120_exotic.yaml
+    time: "04:00:00"
+    source_list: ${genie_full_source_list}
+    entry_fraction_range: [0.5, 1.0]
+    run_dir: ${workspace}/metrics/full_chain_genie_full/${run.name}/raw
+    in_place: true
+    weight_path: ${workspace}/weights/full_chain_261205_${run.name}.ckpt
+    num_workers: 8
+    ntasks: 4
+
+  - name: report_full_chain_${run.name}_genie_full
+    for_each:
+      collection: runs
+      as: run
+    kind: report
+    depends_on: ["evaluate_full_chain_${run.name}_genie_full"]
+    config: test/sbnd/full_chain/report_261029.yaml
+    input_dir: ${workspace}/metrics/full_chain_genie_full/${run.name}/raw/latest
+    output_dir: ${workspace}/metrics/full_chain_genie_full/${run.name}/report/artifacts
+    run_dir: ${workspace}/metrics/full_chain_genie_full/${run.name}/report
+    checkpoint: ${workspace}/weights/full_chain_261205_${run.name}.ckpt
+    dataset: ${genie_full_source_list}
+    dataset_selection:
+      entry_fraction_range: [0.5, 1.0]
+    profile: anl_polaris_cpu
+    time: "00:30:00"
+
+  - name: evaluate_full_chain_${run.name}_genie_kaon
+    for_each:
+      collection: runs
+      as: run
+    depends_on: ["export_full_chain_${run.name}"]
+    config: test/sbnd/full_chain/evaluate_261120_exotic.yaml
+    time: "04:00:00"
+    source_list: ${genie_kaon_source_list}
+    entry_fraction_range: [0.5, 1.0]
+    run_dir: ${workspace}/metrics/full_chain_genie_kaon/${run.name}/raw
+    in_place: true
+    weight_path: ${workspace}/weights/full_chain_261205_${run.name}.ckpt
+    num_workers: 8
+    ntasks: 4
+
+  - name: report_full_chain_${run.name}_genie_kaon
+    for_each:
+      collection: runs
+      as: run
+    kind: report
+    depends_on: ["evaluate_full_chain_${run.name}_genie_kaon"]
+    config: test/sbnd/full_chain/report_261029.yaml
+    input_dir: ${workspace}/metrics/full_chain_genie_kaon/${run.name}/raw/latest
+    output_dir: ${workspace}/metrics/full_chain_genie_kaon/${run.name}/report/artifacts
+    run_dir: ${workspace}/metrics/full_chain_genie_kaon/${run.name}/report
+    checkpoint: ${workspace}/weights/full_chain_261205_${run.name}.ckpt
+    dataset: ${genie_kaon_source_list}
+    dataset_selection:
+      entry_fraction_range: [0.5, 1.0]
+    profile: anl_polaris_cpu
+    time: "00:30:00"
