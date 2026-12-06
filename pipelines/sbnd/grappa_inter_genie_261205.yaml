@@ -159,6 +159,10 @@ stages:
       cache:
         source: ${sample.cache_repository}
     ntasks: ${sample.cache_tasks}
+    # Unfiltered GENIE events are larger than the filtered exotics ones: the
+    # exotics minibatch of 256 runs out of GPU memory. Batching does not change
+    # the per-entry products.
+    set: ["io.loader.minibatch_size=64"]
     module_weight:
       grappa_shower: ${grappa_shower_weight}
       grappa_track: ${grappa_track_weight}
