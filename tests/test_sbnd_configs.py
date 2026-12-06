@@ -730,9 +730,9 @@ def test_genie_samples_are_cached_like_the_exotics_validation_split():
             assert stage.get("ntasks") == expected.get("ntasks")
             # Every entry is cached: no event-size selection
             assert "entry_filter" not in stage
-            # Only the GrapPA cache batch shrinks, for the larger events
+            # Only the GrapPA cache batch shrinks, to the SBND inference batch
             if stage["name"].endswith("particle_graphs_ancestry"):
-                assert stage["set"] == ["io.loader.minibatch_size=64"]
+                assert stage["set"] == ["io.loader.minibatch_size=8"]
             else:
                 assert "set" not in stage
             if "cache_repository" in stage:

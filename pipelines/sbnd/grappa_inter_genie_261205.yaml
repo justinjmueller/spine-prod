@@ -159,10 +159,11 @@ stages:
       cache:
         source: ${sample.cache_repository}
     ntasks: ${sample.cache_tasks}
-    # Unfiltered GENIE events are larger than the filtered exotics ones: the
-    # exotics minibatch of 256 runs out of GPU memory. Batching does not change
-    # the per-entry products.
-    set: ["io.loader.minibatch_size=64"]
+    # Unfiltered GENIE events are larger than the filtered exotics ones, and
+    # the exotics minibatch (256, then 64) runs out of GPU memory on batches
+    # of large events. Use the standard SBND inference batch of 8 instead.
+    # Batching does not change the per-entry products.
+    set: ["io.loader.minibatch_size=8"]
     module_weight:
       grappa_shower: ${grappa_shower_weight}
       grappa_track: ${grappa_track_weight}
