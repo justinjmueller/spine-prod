@@ -159,11 +159,19 @@ stages:
       cache:
         source: ${sample.cache_repository}
     ntasks: ${sample.cache_tasks}
-    # Unfiltered GENIE events are larger than the filtered exotics ones, and
-    # the exotics minibatch (256, then 64) runs out of GPU memory on batches
-    # of large events. Use the standard SBND inference batch of 8 instead.
-    # Batching does not change the per-entry products.
-    set: ["io.loader.minibatch_size=8"]
+    # Unfiltered GENIE events are larger than the filtered exotics ones: a
+    # single entry can build a GrapPA graph of tens of millions of edges
+    # (~19 GiB in one allocation at any batch size). As in the 2x2 and ND-LAr
+    # data modifiers, cap every GrapPA graph at 1M edges per entry. An entry
+    # over the cap keeps all its nodes but gets no edges (SPINE warns "Found
+    # too many edges"), so no entry is dropped and kinematics are not
+    # sculpted; entries under the cap are unchanged. The batch is the
+    # standard SBND inference batch of 8.
+    set:
+      - io.loader.minibatch_size=8
+      - model.modules.grappa_shower.graph.max_count=1000000
+      - model.modules.grappa_track.graph.max_count=1000000
+      - model.modules.grappa_inter.graph.max_count=1000000
     module_weight:
       grappa_shower: ${grappa_shower_weight}
       grappa_track: ${grappa_track_weight}
