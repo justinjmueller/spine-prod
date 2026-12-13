@@ -876,4 +876,7 @@ def test_logit_writer_adds_only_an_hdf5_writer_to_the_validator():
     assert written_inputs <= cached
     assert writer["base"].pop("unwrap") is True
     validator["base"].pop("unwrap")
+    # The HDF5 writer needs numpy model outputs
+    assert writer["model"].pop("to_numpy") is True
+    validator["model"].pop("to_numpy", None)
     assert writer == validator

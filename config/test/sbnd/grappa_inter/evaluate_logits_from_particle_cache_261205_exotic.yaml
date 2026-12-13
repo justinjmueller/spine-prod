@@ -12,8 +12,10 @@ __meta__:
 include: test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml
 
 override:
-  # The writer stores per-entry products
+  # The writer stores per-entry numpy products (model outputs are torch
+  # tensors unless cast)
   base.unwrap: true
+  model.to_numpy: true
   io.writer:
     provider: hdf5
     # Format 2 stores SPINE data products (the cached EdgeIndexData edge

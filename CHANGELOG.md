@@ -98,7 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GrapPA GENIE logit writer
   (`evaluate_logits_from_particle_cache_261205_exotic`) uses HDF5 format 2, so
   it can store the cached `EdgeIndexData` edge index; format 1 failed on the
-  first write.
+  first write. It also casts the model outputs to numpy (`model.to_numpy`),
+  which the writer requires.
 - Container jobs disable Python user-site packages so home-directory installs
   cannot override the SPINE version and dependencies supplied by the image.
 - Container jobs no longer embed SPINE executables discovered on the submission
