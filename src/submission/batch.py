@@ -873,22 +873,22 @@ class BatchRunner(SubmissionComponent):
                     ]
                 )
 
-        if stage != "inference" and file_list:
-            cache_input = (
-                source_type == "source"
-                and len(file_list) == 1
-                and Path(file_list[0]).suffix == ".spine-cache"
-            )
-            if cache_input:
-                lifecycle_args.extend(["--source", shlex.quote(file_list[0])])
-            else:
-                input_manifest = attempt_dir / "inputs.txt"
-                with open(input_manifest, "w", encoding="utf-8") as stream:
-                    for file_path in file_list:
-                        stream.write(f"{file_path}\n")
-                lifecycle_args.extend(
-                    ["--source-list", shlex.quote(str(input_manifest))]
-                )
+        # A single cache repository is a directory of shards, read whole by
+        # SPINE: pass it as --source in every stage, never through a file list.
+        cache_input = bool(
+            file_list
+            and source_type == "source"
+            and len(file_list) == 1
+            and Path(file_list[0]).suffix == ".spine-cache"
+        )
+        if cache_input:
+            lifecycle_args.extend(["--source", shlex.quote(file_list[0])])
+        elif stage != "inference" and file_list:
+            input_manifest = attempt_dir / "inputs.txt"
+            with open(input_manifest, "w", encoding="utf-8") as stream:
+                for file_path in file_list:
+                    stream.write(f"{file_path}\n")
+            lifecycle_args.extend(["--source-list", shlex.quote(str(input_manifest))])
 
         if validation_file_list:
             cache_validation_input = (
@@ -1151,11 +1151,14 @@ class BatchRunner(SubmissionComponent):
                         task_output_dir = "$TASK_DIR/output"
                         task_output_manifest = "$TASK_DIR/outputs.txt"
                 else:
-                    input_manifest = attempt_dir / "inputs.txt"
-                    with open(input_manifest, "w", encoding="utf-8") as stream:
-                        for file_path in chunk[0]:
-                            stream.write(f"{file_path}\n")
-                    file_list_pattern = str(input_manifest)
+                    # A cache repository already rides in the overrides as
+                    # --source; a file list would hand SPINE a directory.
+                    if not cache_input:
+                        input_manifest = attempt_dir / "inputs.txt"
+                        with open(input_manifest, "w", encoding="utf-8") as stream:
+                            for file_path in chunk[0]:
+                                stream.write(f"{file_path}\n")
+                        file_list_pattern = str(input_manifest)
                     if not output and not in_place:
                         scalar_output = attempt_dir / "output"
                         scalar_output.mkdir()

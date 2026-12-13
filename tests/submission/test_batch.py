@@ -2063,6 +2063,39 @@ SPINE_CONTAINER_PATH=/unused.sif
         assert "--source-list" not in script
         assert "--val-source-list" not in script
 
+    def test_cache_inference_uses_scalar_source_override(
+        self, mock_submitter, tmp_path
+    ):
+        """An inference job reads a cache repository as --source, not -S."""
+        run_dir = tmp_path / "evaluate"
+        cache = tmp_path / "validation.spine-cache"
+        cache.mkdir()
+        output = tmp_path / "metrics" / "logits.h5"
+        with (
+            patch.object(
+                mock_submitter.batch,
+                "get_batch_client",
+                return_value=mock_submitter.batch_client,
+            ),
+            patch.object(mock_submitter.batch_client, "submit", return_value="eval"),
+        ):
+            assert mock_submitter.submit_job(
+                config="train/generic/grappa_inter/train_from_particle_cache_260828.yaml",
+                files=[str(cache)],
+                output=str(output),
+                entry_fraction_range=(0.5, 1.0),
+                run_dir=str(run_dir),
+            ) == ["eval"]
+
+        attempt = run_dir / "latest"
+        script = (attempt / "submit.sbatch").read_text(encoding="utf-8")
+        assert f"--source {cache}" in script
+        assert "--entry-fraction-range 0.5 1.0" in script
+        assert " -S $TASK_FILE_LIST" not in script
+        assert "FIRST_FILE" not in script
+        assert "--source-list" not in script
+        assert not (attempt / "inputs.txt").exists()
+
     def test_submit_job_rejects_incomplete_output_source_list_contract(
         self, mock_submitter, tmp_path
     ):

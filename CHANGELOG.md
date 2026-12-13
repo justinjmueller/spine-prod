@@ -90,6 +90,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   flash matching.
 
 ### Fixed
+- Inference jobs whose only input is one `.spine-cache` repository pass it to
+  SPINE as `--source`, as training and validation jobs do, instead of through a
+  file list whose input check rejected the repository directory ("Input file
+  not found"). This unblocks the `evaluate_logits_*` stages of
+  `grappa_inter_genie_261205` and the `evaluate_grappa_inter_reco_*` stages.
 - Container jobs disable Python user-site packages so home-directory installs
   cannot override the SPINE version and dependencies supplied by the image.
 - Container jobs no longer embed SPINE executables discovered on the submission
