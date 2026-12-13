@@ -868,6 +868,8 @@ def test_logit_writer_adds_only_an_hdf5_writer_to_the_validator():
     )
     io = writer["io"].pop("writer")
     assert io["provider"] == "hdf5"
+    # The cached edge index is an EdgeIndexData product: format 1 cannot write it
+    assert io["format_version"] == 2
     assert {"node_type_pred", "node_primary_pred", "edge_pred"} <= set(io["keys"])
     cached = set(validator["io"]["loader"]["dataset"]["keys"])
     written_inputs = {key for key in io["keys"] if key.startswith("particle_graph_")}

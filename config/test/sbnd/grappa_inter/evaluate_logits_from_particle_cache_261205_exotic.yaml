@@ -16,6 +16,9 @@ override:
   base.unwrap: true
   io.writer:
     provider: hdf5
+    # Format 2 stores SPINE data products (the cached EdgeIndexData edge
+    # index); the legacy format 1 default only writes plain arrays
+    format_version: 2
     file_name:
     overwrite: true
     keys:
