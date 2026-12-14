@@ -675,6 +675,125 @@ def test_augment_family_variants_differ_only_in_mod_and_probability():
     )
 
 
+CNN_TRAINERS = {
+    "truth": (
+        "train/sbnd/grappa_inter/train_261214_cnn.yaml",
+        "train/sbnd/grappa_inter/train_261123_cnn.yaml",
+    ),
+    "reco": (
+        "train/sbnd/grappa_inter/train_reco_261214_cnn.yaml",
+        "train/sbnd/grappa_inter/train_reco_261203_cnn.yaml",
+    ),
+}
+LATTICE_MOD = "lattice_phase_grappa_inter:261214"
+ANCESTOR_MOD = "augment_grappa_inter:261203"
+CNN_FAMILY = {
+    "": [],
+    "_lattice": [LATTICE_MOD],
+    "_lattice_ancestor_p10": [LATTICE_MOD, ANCESTOR_MOD],
+}
+
+
+def without_lattice(config):
+    for encoder in ("node_encoder", "edge_encoder"):
+        config["model"]["modules"]["grappa"][encoder].pop("lattice")
+    return config
+
+
+@pytest.mark.parametrize("kind", CNN_TRAINERS)
+def test_cnn_family_trainers_drop_only_the_lattice_phase(kind):
+    """The unaugmented trainers are the 261123/261203 CNN trainers without lattice."""
+    new, old = (load(path) for path in CNN_TRAINERS[kind])
+    grappa = new["model"]["modules"]["grappa"]
+    assert "lattice" not in grappa["node_encoder"]
+    assert "lattice" not in grappa["edge_encoder"]
+    assert "augment" not in grappa
+    assert new == without_lattice(old)
+
+
+def test_lattice_phase_mod_merges_into_both_cnn_encoders():
+    import yaml
+
+    path = CONFIG / (
+        "train/sbnd/modifier/lattice_phase_grappa_inter/"
+        "mod_lattice_phase_grappa_inter_261214.yaml"
+    )
+    mod = yaml.safe_load(path.read_text())
+    assert mod["__meta__"]["kind"] == "mod"
+    assert mod["__meta__"]["name"] == "lattice_phase_grappa_inter"
+    assert "override" not in mod
+    assert mod["model"]["modules"]["grappa"] == {
+        "node_encoder": {"lattice": {"period": "auto"}},
+        "edge_encoder": {"lattice": {"period": "auto"}},
+    }
+
+
+@pytest.mark.parametrize("kind", CNN_TRAINERS)
+def test_cnn_family_mods_restore_the_existing_cnn_trainers(kind, tmp_path):
+    """Lattice (plus ancestor dropout) reproduces the 261123/261203 CNN runs."""
+    manager = ConfigManager(ROOT)
+    new, old = CNN_TRAINERS[kind]
+
+    def compose(base, mods, tag):
+        job = tmp_path / tag
+        job.mkdir()
+        config = spine_config.load_config_file(
+            manager.create_composite_config(base, mods, job), download=False
+        )
+        config.pop("__meta__", None)
+        return config
+
+    assert compose(new, [LATTICE_MOD], "lattice") == compose(old, [], "old")
+    assert compose(new, [LATTICE_MOD, ANCESTOR_MOD], "both") == compose(
+        old, [ANCESTOR_MOD], "old_ancestor"
+    )
+
+
+def test_cnn_family_variants_differ_only_in_inputs_and_mods():
+    pipeline = PipelineDefinition.load(
+        ROOT / "pipelines/sbnd/grappa_inter_cnn_encoder_261214.yaml",
+        workspace_override="/tmp/sbnd-cnn-family",
+    )
+    stages = {stage["name"]: stage for stage in pipeline.stages}
+    workspace = "/tmp/sbnd-cnn-family"
+    inputs = {
+        "truth": {
+            "source_list": (
+                "/lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/"
+                "v10_14_02/mixed/train/files.txt"
+            ),
+            "val_source_list": (
+                "/lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/"
+                "v10_14_02/mixed/test/files.txt"
+            ),
+            "entry_filter": f"{workspace}/filter/train/accepted.yaml",
+            "val_entry_filter": f"{workspace}/filter/validation/accepted.yaml",
+        },
+        "reco": {
+            "source": f"{workspace}/cache/train.spine-cache",
+            "val_source": f"{workspace}/cache/validation.spine-cache",
+        },
+    }
+
+    expected = []
+    for kind, fields in inputs.items():
+        for suffix, mods in CNN_FAMILY.items():
+            name = f"train_grappa_inter_cnn_{kind}{suffix}"
+            expected.append(name)
+            train = stages[name]
+            assert train["config"] == CNN_TRAINERS[kind][0]
+            assert train["stage"] == "train"
+            assert train.get("apply_mods", []) == mods
+            assert "set" not in train and "warm_start" not in train
+            assert all(train[key] == value for key, value in fields.items())
+            assert train["val_entry_fraction_range"] == [0.0, 0.5]
+            assert train["run_dir"] == f"{workspace}/train/{name[len('train_'):]}"
+            assert train["profile"] == "anl_polaris_capacity_full"
+
+    # The family is training only: six variants, nothing else
+    assert sorted(stages) == sorted(expected)
+
+
 GENIE_CACHE_FIELDS = (
     "kind",
     "operation",

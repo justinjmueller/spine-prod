@@ -1,0 +1,14 @@
+__meta__:
+  kind: fragment
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND interaction GrapPA sparse residual CNN encoder without lattice-phase augmentation
+
+# The 261123 encoder with its training-time lattice phase removed, so the CNN
+# encoder family can add that augmentation through a mod
+# (lattice_phase_grappa_inter). The phase has no parameters: checkpoints are
+# interchangeable with the 261123 encoder.
+include: model/sbnd/grappa_inter/encoder_cnn_261123.yaml
+
+remove:
+  - lattice

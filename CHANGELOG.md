@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Added the SBND interaction GrapPA CNN encoder family
+  `pipelines/sbnd/grappa_inter_cnn_encoder_261214.yaml`: the sparse CNN
+  encoders trained from scratch on truth particles (`train_261214_cnn`) and on
+  cached reco particles (`train_reco_261214_cnn`), each without augmentation,
+  with lattice phase, and with lattice phase plus 10% ancestor dropout. The
+  trainers are the 261123/261203 CNN trainers with the lattice phase removed
+  (`encoder_cnn_261214`); the new mod `lattice_phase_grappa_inter` adds it back.
 - Added the SBND interaction GrapPA GENIE validation pipeline
   `pipelines/sbnd/grappa_inter_genie_261205.yaml`: caches every entry of the
   GENIE full-flux and kaon-exclusive samples (no space-point filter, so no

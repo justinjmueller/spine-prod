@@ -784,6 +784,43 @@ Training logs, TensorBoard events and weights land in
 `collections.probabilities`; to add an augmentation, add a mod under
 `config/train/sbnd/modifier/` and one train template.
 
+### SBND interaction GrapPA CNN encoder family (`261214`)
+
+`sbnd/grappa_inter_cnn_encoder_261214.yaml` trains the sparse CNN node/edge
+encoders on truth and on reco particles, each with three augmentation
+settings. Launch it in the exotics workspace after `grappa_inter_cnn_reco_261203`
+has published `particle_graphs_ancestry` to both cache repositories.
+
+Truth trainers (`train_261214_cnn`) build truth particle groups, graphs and
+images live from the mixed lists, selected by the workspace's space-point
+filters. Reco trainers (`train_reco_261214_cnn`) read the cached exotics
+particle graphs and encode the cached reco particles from `data_calib`. Both
+are the 261123/261203 CNN trainers with the lattice phase removed from the
+encoders (`encoder_cnn_261214`): exotics graph, six-class head, no orientation,
+16 events per GPU. Augmentation comes only from mods, and every run trains
+from scratch (the pipeline rejects `--warm-start`).
+
+| Augmentation | Truth stage | Reco stage | Mods |
+| --- | --- | --- | --- |
+| None | `train_grappa_inter_cnn_truth` | `train_grappa_inter_cnn_reco` | none |
+| Lattice phase | `train_grappa_inter_cnn_truth_lattice` | `train_grappa_inter_cnn_reco_lattice` | `lattice_phase_grappa_inter:261214` |
+| Lattice phase + ancestor dropout | `train_grappa_inter_cnn_truth_lattice_ancestor_p10` | `train_grappa_inter_cnn_reco_lattice_ancestor_p10` | `lattice_phase_grappa_inter:261214`, `augment_grappa_inter:261203` |
+
+The lattice-phase mod restores the 261123 encoder setting (`period: auto`, 16
+for depth 5), so the lattice variants resolve to the same configuration as
+`train_grappa_inter_cnn` (261123) and the lattice + ancestor reco variant to
+the same configuration as `train_grappa_inter_reco_cnn` (261203). Truth
+trainers derive ancestors live from the cluster labels; reco trainers read the
+cached ancestor groups.
+
+```bash
+./spine-prod/submit.py --pipeline spine-prod/pipelines/sbnd/grappa_inter_cnn_encoder_261214.yaml \
+  --workspace $WS --select-stage train_grappa_inter_cnn_reco_lattice
+```
+
+Training logs, TensorBoard events and weights land in
+`train/grappa_inter_cnn_<inputs>[_<augmentation>]`.
+
 ### SBND interaction GrapPA GENIE validation (`261205`)
 
 `sbnd/grappa_inter_genie_261205.yaml` validates the exotics interaction GrapPA

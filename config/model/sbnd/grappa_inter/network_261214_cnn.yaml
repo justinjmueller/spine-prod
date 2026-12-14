@@ -1,0 +1,13 @@
+__meta__:
+  kind: fragment
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND grappa_inter standalone network with sparse CNN node and edge encoders, without lattice-phase augmentation
+
+# The 261123 CNN network (exotics graph and six-class head, no orientation)
+# with both encoders free of augmentation
+include: model/sbnd/grappa_inter/network_261123_cnn.yaml
+
+override:
+  node_encoder: !include "model/sbnd/grappa_inter/encoder_cnn_261214.yaml"
+  edge_encoder: !include "model/sbnd/grappa_inter/encoder_cnn_261214.yaml"

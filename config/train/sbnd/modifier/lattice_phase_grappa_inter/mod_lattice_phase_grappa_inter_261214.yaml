@@ -1,0 +1,23 @@
+__meta__:
+  kind: mod
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND interaction GrapPA CNN encoder lattice-phase augmentation
+  name: lattice_phase_grappa_inter
+  applies_to:
+    - mc
+
+# Shift each node and edge image by an independent random phase per axis during
+# training (off in evaluation). period auto resolves to the encoder's total
+# stride, 2**(depth-1) = 16. Restores the 261123 encoder setting on CNN
+# encoders built from encoder_cnn_261214. Deep-merged content rather than an
+# override, so it composes with the GrapPA graph augmentation mods.
+model:
+  modules:
+    grappa:
+      node_encoder:
+        lattice:
+          period: auto
+      edge_encoder:
+        lattice:
+          period: auto

@@ -1,0 +1,13 @@
+__meta__:
+  kind: bundle
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND six-class grappa_inter training from cached exotics particle graphs with sparse CNN encoders, without augmentation
+
+# The 261203 reco CNN trainer without lattice phase. Augmentations are added
+# by mods (lattice_phase_grappa_inter, augment_grappa_inter); nothing else
+# differs.
+include: train/sbnd/grappa_inter/train_reco_261203_cnn.yaml
+
+override:
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn.yaml"

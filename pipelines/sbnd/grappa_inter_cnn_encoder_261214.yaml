@@ -1,0 +1,106 @@
+# GrapPA-Inter CNN encoder family for the SBND exotics: the sparse CNN
+# node/edge encoders trained on truth and on reco particles, each without
+# augmentation, with lattice phase, and with lattice phase plus 10% ancestor
+# dropout. Launch it with --workspace set to the full_chain_261120_exotic
+# workspace once grappa_inter_cnn_reco_261203 has published the
+# particle_graphs_ancestry stage to both cache repositories.
+#
+# Truth trainers (train_261214_cnn) build truth particle groups, graphs and
+# images live from the mixed LArCV lists, selected by the workspace's
+# space-point filters (the same filters that built the caches). Reco trainers
+# (train_reco_261214_cnn) read the cached exotics particle graphs and encode the
+# cached reco particles from data_calib. Both use the same CNN network (exotics
+# graph, six-class head, no orientation) with no augmentation; each variant
+# only adds mods:
+#   lattice_phase_grappa_inter  random lattice phase per node/edge image
+#   augment_grappa_inter        10% ancestor-tree node dropout
+# Every run trains from scratch, so the pipeline rejects --warm-start. Select
+# runs with --select-stage, e.g. train_grappa_inter_cnn_reco_lattice.
+
+workspace: null
+
+variables:
+  train_source_list: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02/mixed/train/files.txt
+  validation_source_list: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02/mixed/test/files.txt
+  train_filter: ${workspace}/filter/train/accepted.yaml
+  validation_filter: ${workspace}/filter/validation/accepted.yaml
+  train_cache: ${workspace}/cache/train.spine-cache
+  validation_cache: ${workspace}/cache/validation.spine-cache
+  truth_trainer: train/sbnd/grappa_inter/train_261214_cnn.yaml
+  reco_trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+
+defaults:
+  profile: anl_polaris_capacity_full
+  time: "72:00:00"
+
+stages:
+  # Truth particles, no augmentation.
+  - name: train_grappa_inter_cnn_truth
+    config: ${truth_trainer}
+    stage: train
+    source_list: ${train_source_list}
+    val_source_list: ${validation_source_list}
+    entry_filter: ${train_filter}
+    val_entry_filter: ${validation_filter}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_truth
+    tensorboard: true
+
+  # Reco particles, no augmentation.
+  - name: train_grappa_inter_cnn_reco
+    config: ${reco_trainer}
+    stage: train
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_reco
+    tensorboard: true
+
+  # Truth particles, lattice phase.
+  - name: train_grappa_inter_cnn_truth_lattice
+    config: ${truth_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter:261214"]
+    source_list: ${train_source_list}
+    val_source_list: ${validation_source_list}
+    entry_filter: ${train_filter}
+    val_entry_filter: ${validation_filter}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_truth_lattice
+    tensorboard: true
+
+  # Reco particles, lattice phase.
+  - name: train_grappa_inter_cnn_reco_lattice
+    config: ${reco_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter:261214"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_reco_lattice
+    tensorboard: true
+
+  # Truth particles, lattice phase and ancestor dropout (ancestors derived
+  # live from the cluster labels).
+  - name: train_grappa_inter_cnn_truth_lattice_ancestor_p10
+    config: ${truth_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter:261214", "augment_grappa_inter:261203"]
+    source_list: ${train_source_list}
+    val_source_list: ${validation_source_list}
+    entry_filter: ${train_filter}
+    val_entry_filter: ${validation_filter}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_truth_lattice_ancestor_p10
+    tensorboard: true
+
+  # Reco particles, lattice phase and ancestor dropout (cached ancestors).
+  - name: train_grappa_inter_cnn_reco_lattice_ancestor_p10
+    config: ${reco_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter:261214", "augment_grappa_inter:261203"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_reco_lattice_ancestor_p10
+    tensorboard: true
