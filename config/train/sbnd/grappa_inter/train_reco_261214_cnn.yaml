@@ -4,10 +4,39 @@ __meta__:
   date: "2026-12-14"
   description: SBND six-class grappa_inter training from cached exotics particle graphs with sparse CNN encoders, without augmentation
 
-# The 261203 reco CNN trainer without lattice phase. Augmentations are added
-# by mods (lattice_phase_grappa_inter, augment_grappa_inter); nothing else
-# differs.
-include: train/sbnd/grappa_inter/train_reco_261203_cnn.yaml
+# The augmentation family's trainer (the exotic baseline on
+# particle_graphs_ancestry, with cached ancestor groups) with the CNN network:
+# the cached graph and targets are kept, and the CNN encodes the cached reco
+# particles from calibrated deghosted voxels instead of reading the cached
+# geometric features. Augmentations come only from mods
+# (lattice_phase_grappa_inter, augment_grappa_inter).
+include: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
 
 override:
+  # The graph block documents the cached exotics graph (track-track edges up to
+  # 250 voxels); the cached edge_index is used as is
   model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn.yaml"
+  io.loader.dataset.keys+:
+    - data_calib
+    - particle_graph_clusts
+    - particle_graph_shapes
+  io.loader.dataset.stage_map:
+    data_calib: deghosting
+  model.network_input.data: data_calib
+  model.network_input.clusts: particle_graph_clusts
+  model.network_input.shapes: particle_graph_shapes
+  # 16 events per GPU (64 on four): the edge CNN builds one image per particle
+  # pair, peaking at 24-30 GB per A100 in training; 128 overflows MinkowskiEngine
+  io.loader.minibatch_size: 16
+  # Polaris caps each user at 4096 threads per node. The validation loader
+  # copies io.loader, so 4 ranks x (1 + 2 x num_workers) processes share it
+  io.loader.num_workers: 3
+
+# Features are encoded live from the cached reco particles. Orientation needs
+# encoder start/end points that CNN encoders do not produce.
+remove:
+  - model.network_input.node_features
+  - model.network_input.edge_features
+  - model.modules.grappa_loss.node_loss.orient
+  - model.loss_input.node_orient_target
+  - model.loss_input.node_orient_valid

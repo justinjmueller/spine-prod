@@ -14,8 +14,13 @@
 # only adds mods:
 #   lattice_phase_grappa_inter  random lattice phase per node/edge image
 #   augment_grappa_inter        10% ancestor-tree node dropout
-# Every run trains from scratch, so the pipeline rejects --warm-start. Select
-# runs with --select-stage, e.g. train_grappa_inter_cnn_reco_lattice.
+# Every run trains from scratch, so the pipeline rejects --warm-start. Each
+# evaluate_* stage scores its run's best checkpoint on the held-out half
+# [0.5, 1.0] of the validation split (training validates on [0.0, 0.5]),
+# logging per-batch loss, accuracy and count of PID, primary and edge grouping
+# to CSV. Lattice phase and dropout act only in training, so one evaluation
+# configuration serves every variant of an input. Select runs with
+# --select-stage, e.g. train_grappa_inter_cnn_reco_lattice.
 
 workspace: null
 
@@ -28,6 +33,18 @@ variables:
   validation_cache: ${workspace}/cache/validation.spine-cache
   truth_trainer: train/sbnd/grappa_inter/train_261214_cnn.yaml
   reco_trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+  truth_evaluator: test/sbnd/grappa_inter/evaluate_261214_cnn.yaml
+  reco_evaluator: test/sbnd/grappa_inter/evaluate_reco_261214_cnn.yaml
+
+collections:
+  # Stage and run-directory suffix of each augmentation setting
+  variants:
+    - name: none
+      suffix: ""
+    - name: lattice
+      suffix: _lattice
+    - name: lattice_ancestor
+      suffix: _lattice_ancestor_p10
 
 defaults:
   profile: anl_polaris_capacity_full
@@ -104,3 +121,34 @@ stages:
     val_entry_fraction_range: [0.0, 0.5]
     run_dir: ${workspace}/train/grappa_inter_cnn_reco_lattice_ancestor_p10
     tensorboard: true
+
+  # Truth evaluations split the validation files over four packed single-GPU
+  # tasks.
+  - name: evaluate_grappa_inter_cnn_truth${v.suffix}
+    for_each:
+      collection: variants
+      as: v
+    depends_on: ["train_grappa_inter_cnn_truth${v.suffix}"]
+    config: ${truth_evaluator}
+    profile: anl_polaris_capacity_packed
+    time: "04:00:00"
+    source_list: ${validation_source_list}
+    entry_filter: ${validation_filter}
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_cnn_truth${v.suffix}/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_cnn_truth${v.suffix}
+    ntasks: 4
+
+  # Reco evaluations shard the cache entries over the node's four GPUs; each
+  # rank writes its own CSV log.
+  - name: evaluate_grappa_inter_cnn_reco${v.suffix}
+    for_each:
+      collection: variants
+      as: v
+    depends_on: ["train_grappa_inter_cnn_reco${v.suffix}"]
+    config: ${reco_evaluator}
+    time: "04:00:00"
+    source: ${validation_cache}
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_cnn_reco${v.suffix}/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_cnn_reco${v.suffix}

@@ -1,0 +1,14 @@
+__meta__:
+  kind: fragment
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND grappa_inter standalone model with the exotics graph and PID head and sparse CNN encoders, without orientation
+
+include: model/sbnd/grappa_inter/model_261029.yaml
+
+override:
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn.yaml"
+
+# Objectives: PID, primary and edge grouping (no encoder start/end points)
+remove:
+  - model.modules.grappa_loss.node_loss.orient

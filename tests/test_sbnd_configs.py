@@ -685,6 +685,10 @@ CNN_TRAINERS = {
         "train/sbnd/grappa_inter/train_reco_261203_cnn.yaml",
     ),
 }
+CNN_EVALUATORS = {
+    "truth": "test/sbnd/grappa_inter/evaluate_261214_cnn.yaml",
+    "reco": "test/sbnd/grappa_inter/evaluate_reco_261214_cnn.yaml",
+}
 LATTICE_MOD = "lattice_phase_grappa_inter:261214"
 ANCESTOR_MOD = "augment_grappa_inter:261203"
 CNN_FAMILY = {
@@ -790,8 +794,43 @@ def test_cnn_family_variants_differ_only_in_inputs_and_mods():
             assert train["run_dir"] == f"{workspace}/train/{name[len('train_'):]}"
             assert train["profile"] == "anl_polaris_capacity_full"
 
-    # The family is training only: six variants, nothing else
+            evaluate = stages[f"evaluate_grappa_inter_cnn_{kind}{suffix}"]
+            expected.append(evaluate["name"])
+            assert evaluate["config"] == CNN_EVALUATORS[kind]
+            assert evaluate["depends_on"] == [name]
+            assert evaluate["entry_fraction_range"] == [0.5, 1.0]
+            assert evaluate["weight_path"] == (
+                f"{train['run_dir']}/weights/snapshot-best.ckpt"
+            )
+            assert evaluate["run_dir"] == (
+                f"{workspace}/metrics/{name[len('train_'):]}"
+            )
+            if kind == "truth":
+                assert evaluate["source_list"] == fields["val_source_list"]
+                assert evaluate["entry_filter"] == fields["val_entry_filter"]
+                assert evaluate["profile"] == "anl_polaris_capacity_packed"
+                assert evaluate["ntasks"] == 4
+            else:
+                assert evaluate["source"] == fields["val_source"]
+                assert evaluate["profile"] == "anl_polaris_capacity_full"
+
+    # Six trainings and their evaluations, nothing else
     assert sorted(stages) == sorted(expected)
+
+
+@pytest.mark.parametrize("kind", CNN_TRAINERS)
+def test_cnn_family_evaluators_are_the_trainers_without_training(kind):
+    """One evaluator per input scores every augmentation variant."""
+    train = load(CNN_TRAINERS[kind][0])
+    evaluate = load(CNN_EVALUATORS[kind])
+    assert evaluate["model"] == train["model"]
+    assert "train" not in evaluate and "validation" not in evaluate
+    assert evaluate["base"]["iterations"] == -1
+    loader = dict(evaluate["io"]["loader"])
+    assert "sampler" not in loader
+    reference = dict(train["io"]["loader"])
+    reference.pop("sampler")
+    assert loader == reference
 
 
 GENIE_CACHE_FIELDS = (

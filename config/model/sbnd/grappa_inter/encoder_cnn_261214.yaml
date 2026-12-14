@@ -2,13 +2,24 @@ __meta__:
   kind: fragment
   version: "261214"
   date: "2026-12-14"
-  description: SBND interaction GrapPA sparse residual CNN encoder without lattice-phase augmentation
+  description: SBND interaction GrapPA sparse residual CNN encoder (node or edge images), without augmentation
 
-# The 261123 encoder with its training-time lattice phase removed, so the CNN
-# encoder family can add that augmentation through a mod
-# (lattice_phase_grappa_inter). The phase has no parameters: checkpoints are
-# interchangeable with the 261123 encoder.
-include: model/sbnd/grappa_inter/encoder_cnn_261123.yaml
-
-remove:
-  - lattice
+# Paper-inspired design (arXiv:2007.01335, sec. III.2), shallower: 32 initial
+# filters widening linearly to 160, four stride-2 levels (depth 5) with two
+# residual blocks each, global average pooling and a 64-feature projection.
+# The input kernel is 5; residual and stride-2 kernels are fixed at 3 and 2.
+# No fixed terminal volume is imposed on variable-size SBND particle images.
+# No lattice phase: the lattice_phase_grappa_inter mod adds it for training.
+provider: cnn
+data_dim: 3
+num_input: 1
+filters: 32
+depth: 5
+reps: 2
+input_kernel: 5
+feature_size: 64
+pool_mode: avg
+coord_conv: false
+activation: lrelu
+norm_layer: batch_norm
+allow_bias: false

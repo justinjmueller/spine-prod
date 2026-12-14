@@ -1,0 +1,11 @@
+__meta__:
+  kind: bundle
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND standalone grappa_inter held-out evaluation from truth particle groups with sparse CNN encoders
+
+# Scores any truth CNN family run: lattice phase and node dropout act only in
+# training, so every variant evaluates with this configuration.
+include:
+  - model/sbnd/grappa_inter/model_261214_cnn.yaml
+  - test/sbnd/grappa_inter/standalone_eval_v1.yaml

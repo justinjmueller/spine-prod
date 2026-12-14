@@ -4,10 +4,17 @@ __meta__:
   date: "2026-12-14"
   description: SBND standalone grappa_inter training from truth particle groups with sparse CNN encoders, without augmentation
 
-# The 261123 truth CNN trainer without lattice phase. Augmentations are added
-# by mods (lattice_phase_grappa_inter, augment_grappa_inter); nothing else
-# differs.
-include: train/sbnd/grappa_inter/train_261123_cnn.yaml
+# Truth particle groups, graphs and images are built live from labeled LArCV
+# voxels. Augmentations come only from mods (lattice_phase_grappa_inter,
+# augment_grappa_inter).
+include:
+  - model/sbnd/grappa_inter/model_261214_cnn.yaml
+  - train/sbnd/grappa_inter/standalone_v1.yaml
 
 override:
-  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn.yaml"
+  # 16 events per GPU (64 on four): the edge CNN builds one image per particle
+  # pair, peaking at 24-30 GB per A100 in training; 128 overflows MinkowskiEngine
+  io.loader.minibatch_size: 16
+  # Polaris caps each user at 4096 threads per node. The validation loader
+  # copies io.loader, so 4 ranks x (1 + 2 x num_workers) processes share it
+  io.loader.num_workers: 3

@@ -794,11 +794,16 @@ has cached `particle_graphs_ancestry` for both splits.
 Truth trainers (`train_261214_cnn`) build truth particle groups, graphs and
 images live from the mixed lists, selected by the workspace's space-point
 filters. Reco trainers (`train_reco_261214_cnn`) read the cached exotics
-particle graphs and encode the cached reco particles from `data_calib`. Both
-are the 261123/261203 CNN trainers with the lattice phase removed from the
-encoders (`encoder_cnn_261214`): exotics graph, six-class head, no orientation,
-16 events per GPU. Augmentation comes only from mods, and every run trains
-from scratch (the pipeline rejects `--warm-start`).
+particle graphs (the augmentation family's trainer,
+`train_from_particle_cache_261204_exotic_ancestry`) and encode the cached reco
+particles from `data_calib`. Both use one network, `network_261214_cnn`: the
+exotics graph (track-track edges up to 250 voxels) and six-class head, sparse
+residual CNN node and edge encoders (`encoder_cnn_261214`, 64 features each)
+and no orientation, which classifies start/end points that CNN encoders do not
+produce. Both train 16 events per GPU, the most the edge CNN fits on an A100,
+with three loader workers per rank to stay within the Polaris 4096-thread
+per-user limit. Augmentation comes only from mods, and every run trains from
+scratch (the pipeline rejects `--warm-start`).
 
 | Augmentation | Truth stage | Reco stage | Mods |
 | --- | --- | --- | --- |
@@ -806,12 +811,18 @@ from scratch (the pipeline rejects `--warm-start`).
 | Lattice phase | `train_grappa_inter_cnn_truth_lattice` | `train_grappa_inter_cnn_reco_lattice` | `lattice_phase_grappa_inter:261214` |
 | Lattice phase + ancestor dropout | `train_grappa_inter_cnn_truth_lattice_ancestor_p10` | `train_grappa_inter_cnn_reco_lattice_ancestor_p10` | `lattice_phase_grappa_inter:261214`, `augment_grappa_inter:261203` |
 
-The lattice-phase mod restores the 261123 encoder setting (`period: auto`, 16
-for depth 5), so the lattice variants resolve to the same configuration as
-`train_grappa_inter_cnn` (261123) and the lattice + ancestor reco variant to
-the same configuration as `train_grappa_inter_reco_cnn` (261203). Truth
+The lattice-phase mod shifts each node and edge image by an independent random
+phase per axis during training (`period: auto`, 16 for depth 5). Truth
 trainers derive ancestors live from the cluster labels; reco trainers read the
 cached ancestor groups.
+
+Each `evaluate_<run>` stage scores the run's best checkpoint on the held-out
+half `[0.5, 1.0]` of the validation split, logging per-batch loss, accuracy and
+count for PID, primary and edge grouping to CSV under `metrics/<run>`. Lattice
+phase and dropout act only in training, so one evaluator per input
+(`evaluate_261214_cnn`, `evaluate_reco_261214_cnn`) serves every variant. Truth
+evaluations split the validation files over four packed single-GPU tasks; reco
+evaluations shard the cache entries over the node's four GPUs.
 
 ```bash
 ./spine-prod/submit.py --pipeline spine-prod/pipelines/sbnd/grappa_inter_cnn_encoder_261214.yaml \
