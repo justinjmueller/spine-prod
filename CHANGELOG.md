@@ -44,36 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scratch on the exotic baseline (`train_from_particle_cache_261204_exotic_ancestry`,
   which reads `particle_graphs_ancestry`). Variants are templated from one
   probability collection.
-- Added the SBND interaction GrapPA reco encoder study
-  `pipelines/sbnd/grappa_inter_cnn_reco_261203.yaml`, run in an existing
-  exotics workspace. It re-materializes the exotics particle graphs into a new
-  `particle_graphs_ancestry` cache stage (`particle_graphs_261203_exotic`) that
-  adds node ancestors, membership and shapes, leaving `particle_aggregation`
-  untouched. Geometric (cached features) and sparse CNN (`data_calib` voxels)
-  trainers reuse the 261123 study networks and share that graph, six-class
-  targets and policy, apply the same 10%
-  ancestor-group node dropout, and are evaluated on the held-out half of the
-  validation cache.
 - Added SBND interaction GrapPA augmentation mods `augment_grappa_inter`
   (ancestor-group node dropout), `node_dropout_grappa_inter` and
   `edge_dropout_grappa_inter`, written as deep-merged content so they apply and
   combine.
-- Added the SBND interaction GrapPA CNN encoder study
-  `pipelines/sbnd/grappa_inter_cnn_261123.yaml`: standalone truth-group training
-  from scratch with sparse residual CNN node/edge encoders and lattice-phase
-  augmentation (`model_261123_cnn`), next to its geometric-feature reference
-  (`model_261123_geo`) on identical filtered events. Only the encoders and GNN
-  input widths differ. Both use the exotics graph and PID head (six classes,
-  track-track edges extended from 25 to 250 voxels), so they learn the same
-  task as the reco study, and both drop orientation, which classifies encoder
-  start/end points that CNN encoders do not produce. Both train 16 events per
-  GPU, the most the edge CNN fits on an A100, with three loader workers per
-  rank to stay within the Polaris 4096-thread per-user limit. Neither variant
-  declares a warm-start map, so both always train from scratch and the pipeline
-  rejects `--warm-start`. `evaluate_grappa_inter_{geo,cnn}` score each best
-  checkpoint on the held-out half of the validation list
-  (`test/sbnd/grappa_inter/evaluate_261123_{geo,cnn}`), logging per-batch
-  loss, accuracy and count for every objective.
 - ANL profiles accept `tasks_per_node`, which runs independent single-GPU
   inference tasks (e.g. cache shards) side by side on one node through
   `mpiexec`, each with `world_size` 1. Polaris allocates whole nodes, so
@@ -110,7 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SPINE as `--source`, as training and validation jobs do, instead of through a
   file list whose input check rejected the repository directory ("Input file
   not found"). This unblocks the `evaluate_logits_*` stages of
-  `grappa_inter_genie_261205` and the `evaluate_grappa_inter_reco_*` stages.
+  `grappa_inter_genie_261205` and the reco evaluations of
+  `grappa_inter_cnn_encoder_261214`.
 - The GrapPA GENIE logit writer
   (`evaluate_logits_from_particle_cache_261205_exotic`) uses HDF5 format 2, so
   it can store the cached `EdgeIndexData` edge index; format 1 failed on the

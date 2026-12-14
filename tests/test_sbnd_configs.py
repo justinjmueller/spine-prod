@@ -502,7 +502,7 @@ GRAPPA_INTER_AUGMENT_MODS = (
 )
 
 
-def test_reco_encoder_study_recache_only_adds_a_stage_and_keys():
+def test_ancestry_cache_only_adds_a_stage_and_keys():
     """The ancestry stage re-materializes the exotics graphs unchanged."""
     recache = load("cache/sbnd/grappa_shower_track/particle_graphs_261203_exotic.yaml")
     exotics = load("cache/sbnd/grappa_shower_track/particle_graphs_261120_exotic.yaml")
@@ -524,48 +524,6 @@ def test_reco_encoder_study_recache_only_adds_a_stage_and_keys():
     assert recache == exotics
 
 
-def test_reco_encoder_study_variants_differ_only_in_encoders():
-    """Both reco trainers share the cached graph, targets and policy."""
-    geo = load("train/sbnd/grappa_inter/train_reco_261203_geo.yaml")
-    cnn = load("train/sbnd/grappa_inter/train_reco_261203_cnn.yaml")
-
-    for config in (geo, cnn):
-        dataset = config["io"]["loader"]["dataset"]
-        assert dataset["stage"] == "particle_graphs_ancestry"
-        model = config["model"]
-        assert model["network_input"]["edge_index"] == "particle_graph_edge_index"
-        assert (
-            model["network_input"]["node_dropout_group_ids"]
-            == "particle_graph_node_dropout_group_ids"
-        )
-        # The graph block documents the cached exotics graph
-        assert model["modules"]["grappa"]["graph"] == exotics_inter_network()["graph"]
-        assert model["modules"]["grappa"]["gnn_model"]["node_pred"] == {
-            "type": 6,
-            "primary": 2,
-        }
-        assert set(model["modules"]["grappa_loss"]["node_loss"]) == {"type", "primary"}
-        assert not any("orient" in key for key in model["loss_input"])
-        assert config["io"]["loader"]["minibatch_size"] == 16
-
-    assert geo["model"]["loss_input"] == cnn["model"]["loss_input"]
-    assert geo["model"]["modules"]["grappa_loss"] == cnn["model"]["modules"]["grappa_loss"]
-    assert geo["train"] == cnn["train"] and geo["validation"] == cnn["validation"]
-
-    # The CNN encodes the cached reco particles from calibrated voxels
-    cnn_dataset = cnn["io"]["loader"]["dataset"]
-    assert cnn_dataset["stage_map"] == {"data_calib": "deghosting"}
-    assert {"data_calib", "particle_graph_clusts", "particle_graph_shapes"} <= set(
-        cnn_dataset["keys"]
-    )
-    cnn_input = cnn["model"]["network_input"]
-    assert cnn_input["data"] == "data_calib"
-    assert cnn_input["clusts"] == "particle_graph_clusts"
-    assert cnn_input["shapes"] == "particle_graph_shapes"
-    assert "node_features" not in cnn_input and "edge_features" not in cnn_input
-    assert cnn["model"]["modules"]["grappa"]["node_encoder"]["provider"] == "cnn"
-
-
 @pytest.mark.parametrize("name", GRAPPA_INTER_AUGMENT_MODS)
 def test_grappa_inter_augment_mods_merge_instead_of_override(name):
     """Overrides cannot create the missing augment block and would be skipped."""
@@ -576,51 +534,6 @@ def test_grappa_inter_augment_mods_merge_instead_of_override(name):
     assert mod["__meta__"]["kind"] == "mod" and mod["__meta__"]["name"] == name
     assert "override" not in mod
     assert list(mod["model"]["modules"]["grappa"]) == ["augment"]
-
-
-def test_reco_encoder_study_trains_both_variants_with_the_same_mods():
-    pipeline = PipelineDefinition.load(
-        ROOT / "pipelines/sbnd/grappa_inter_cnn_reco_261203.yaml",
-        workspace_override="/tmp/sbnd-reco-encoder-study",
-    )
-    stages = {stage["name"]: stage for stage in pipeline.stages}
-    geo = stages["train_grappa_inter_reco_geo"]
-    cnn = stages["train_grappa_inter_reco_cnn"]
-    assert geo["apply_mods"] == cnn["apply_mods"] == ["augment_grappa_inter:261203"]
-    for split in ("train", "validation"):
-        recache = stages[f"cache_{split}_particle_graphs_ancestry"]
-        assert recache["cache_stage"] == "particle_graphs_ancestry"
-        assert recache["cache_repository"] == (
-            f"/tmp/sbnd-reco-encoder-study/cache/{split}.spine-cache"
-        )
-
-
-@pytest.mark.parametrize("variant", ["geo", "cnn"])
-def test_truth_encoder_study_follows_the_exotics_graph_and_pid(variant):
-    """The truth study learns the six-class exotics task on its graph."""
-    exotics = exotics_inter_network()
-    truth = load(f"train/sbnd/grappa_inter/train_261123_{variant}.yaml")
-    grappa = truth["model"]["modules"]["grappa"]
-    assert grappa["graph"] == exotics["graph"]
-    assert grappa["graph"]["max_length"][4] == 250  # track-track, in voxels
-    assert grappa["gnn_model"]["node_pred"] == {"type": 6, "primary": 2}
-    assert set(truth["model"]["modules"]["grappa_loss"]["node_loss"]) == {
-        "type",
-        "primary",
-    }
-
-
-@pytest.mark.parametrize("variant", ["geo", "cnn"])
-def test_reco_encoder_study_reuses_the_truth_study_networks(variant):
-    """Truth and reco variants differ only in where their particles come from."""
-    truth = load(f"train/sbnd/grappa_inter/train_261123_{variant}.yaml")
-    reco = load(f"train/sbnd/grappa_inter/train_reco_261203_{variant}.yaml")
-    grappa = truth["model"]["modules"]["grappa"]
-    reco_grappa = reco["model"]["modules"]["grappa"]
-    assert reco_grappa["gnn_model"] == grappa["gnn_model"]
-    assert reco_grappa["graph"] == grappa["graph"]
-    if variant == "cnn":
-        assert reco_grappa == grappa
 
 
 def test_augment_family_trainer_is_the_exotic_baseline_on_the_ancestry_stage():
@@ -676,14 +589,8 @@ def test_augment_family_variants_differ_only_in_mod_and_probability():
 
 
 CNN_TRAINERS = {
-    "truth": (
-        "train/sbnd/grappa_inter/train_261214_cnn.yaml",
-        "train/sbnd/grappa_inter/train_261123_cnn.yaml",
-    ),
-    "reco": (
-        "train/sbnd/grappa_inter/train_reco_261214_cnn.yaml",
-        "train/sbnd/grappa_inter/train_reco_261203_cnn.yaml",
-    ),
+    "truth": "train/sbnd/grappa_inter/train_261214_cnn.yaml",
+    "reco": "train/sbnd/grappa_inter/train_reco_261214_cnn.yaml",
 }
 CNN_EVALUATORS = {
     "truth": "test/sbnd/grappa_inter/evaluate_261214_cnn.yaml",
@@ -698,21 +605,63 @@ CNN_FAMILY = {
 }
 
 
-def without_lattice(config):
-    for encoder in ("node_encoder", "edge_encoder"):
-        config["model"]["modules"]["grappa"][encoder].pop("lattice")
-    return config
-
-
 @pytest.mark.parametrize("kind", CNN_TRAINERS)
-def test_cnn_family_trainers_drop_only_the_lattice_phase(kind):
-    """The unaugmented trainers are the 261123/261203 CNN trainers without lattice."""
-    new, old = (load(path) for path in CNN_TRAINERS[kind])
-    grappa = new["model"]["modules"]["grappa"]
-    assert "lattice" not in grappa["node_encoder"]
-    assert "lattice" not in grappa["edge_encoder"]
+def test_cnn_family_trainers_learn_the_exotics_task_without_augmentation(kind):
+    """Six-class PID on the exotics graph, no orientation, no augmentation."""
+    config = load(CNN_TRAINERS[kind])
+    grappa = config["model"]["modules"]["grappa"]
+    assert grappa["graph"] == exotics_inter_network()["graph"]
+    assert grappa["graph"]["max_length"][4] == 250  # track-track, in voxels
+    assert grappa["gnn_model"]["node_pred"] == {"type": 6, "primary": 2}
+    assert grappa["gnn_model"]["node_feats"] == grappa["gnn_model"]["edge_feats"] == 64
+    assert set(config["model"]["modules"]["grappa_loss"]["node_loss"]) == {
+        "type",
+        "primary",
+    }
+    assert not any("orient" in key for key in config["model"].get("loss_input", {}))
+    for encoder in ("node_encoder", "edge_encoder"):
+        assert grappa[encoder]["provider"] == "cnn"
+        assert grappa[encoder]["feature_size"] == 64
+        assert "lattice" not in grappa[encoder]
     assert "augment" not in grappa
-    assert new == without_lattice(old)
+    assert config["io"]["loader"]["minibatch_size"] == 16
+    assert config["io"]["loader"]["num_workers"] == 3
+
+
+def test_cnn_family_inputs_share_one_network():
+    """Truth and reco runs share the network; only their particles differ
+    (reco losses also match cached reco particles to truth groups)."""
+    truth, reco = (load(path) for path in CNN_TRAINERS.values())
+    assert reco["model"]["modules"]["grappa"] == truth["model"]["modules"]["grappa"]
+
+
+def test_cnn_family_reco_trainer_encodes_cached_reco_particles():
+    """The ancestry trainer's cached graph and targets, CNN-encoded from voxels."""
+    reco = load(CNN_TRAINERS["reco"])
+    ancestry = load(
+        "train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml"
+    )
+    dataset = reco["io"]["loader"]["dataset"]
+    assert dataset["stage"] == "particle_graphs_ancestry"
+    assert dataset["stage_map"] == {"data_calib": "deghosting"}
+    assert dataset["keys"] == ancestry["io"]["loader"]["dataset"]["keys"] + [
+        "data_calib",
+        "particle_graph_clusts",
+        "particle_graph_shapes",
+    ]
+    network_input = reco["model"]["network_input"]
+    assert network_input["data"] == "data_calib"
+    assert network_input["clusts"] == "particle_graph_clusts"
+    assert network_input["shapes"] == "particle_graph_shapes"
+    assert network_input["edge_index"] == "particle_graph_edge_index"
+    assert (
+        network_input["node_dropout_group_ids"]
+        == "particle_graph_node_dropout_group_ids"
+    )
+    assert "node_features" not in network_input
+    assert "edge_features" not in network_input
+    assert reco["train"] == ancestry["train"]
+    assert reco["validation"] == ancestry["validation"]
 
 
 def test_lattice_phase_mod_merges_into_both_cnn_encoders():
@@ -733,24 +682,36 @@ def test_lattice_phase_mod_merges_into_both_cnn_encoders():
 
 
 @pytest.mark.parametrize("kind", CNN_TRAINERS)
-def test_cnn_family_mods_restore_the_existing_cnn_trainers(kind, tmp_path):
-    """Lattice (plus ancestor dropout) reproduces the 261123/261203 CNN runs."""
+def test_cnn_family_mods_add_only_their_augmentation(kind, tmp_path):
+    """Each variant is the unaugmented trainer plus its mods' content only."""
     manager = ConfigManager(ROOT)
-    new, old = CNN_TRAINERS[kind]
 
-    def compose(base, mods, tag):
+    def compose(mods, tag):
         job = tmp_path / tag
         job.mkdir()
         config = spine_config.load_config_file(
-            manager.create_composite_config(base, mods, job), download=False
+            manager.create_composite_config(CNN_TRAINERS[kind], mods, job),
+            download=False,
         )
         config.pop("__meta__", None)
         return config
 
-    assert compose(new, [LATTICE_MOD], "lattice") == compose(old, [], "old")
-    assert compose(new, [LATTICE_MOD, ANCESTOR_MOD], "both") == compose(
-        old, [ANCESTOR_MOD], "old_ancestor"
-    )
+    plain = compose([], "plain")
+    lattice = compose([LATTICE_MOD], "lattice")
+    both = compose([LATTICE_MOD, ANCESTOR_MOD], "both")
+
+    grappa = lattice["model"]["modules"]["grappa"]
+    for encoder in ("node_encoder", "edge_encoder"):
+        assert grappa[encoder].pop("lattice") == {"period": "auto"}
+    assert lattice == plain
+
+    assert both["model"]["modules"]["grappa"].pop("augment") == {
+        "node_dropout": {"probability": 0.1, "group_by": "ancestor", "keep_one": True}
+    }
+    grappa = both["model"]["modules"]["grappa"]
+    for encoder in ("node_encoder", "edge_encoder"):
+        assert grappa[encoder].pop("lattice") == {"period": "auto"}
+    assert both == plain
 
 
 def test_cnn_family_variants_differ_only_in_inputs_and_mods():
@@ -785,7 +746,7 @@ def test_cnn_family_variants_differ_only_in_inputs_and_mods():
             name = f"train_grappa_inter_cnn_{kind}{suffix}"
             expected.append(name)
             train = stages[name]
-            assert train["config"] == CNN_TRAINERS[kind][0]
+            assert train["config"] == CNN_TRAINERS[kind]
             assert train["stage"] == "train"
             assert train.get("apply_mods", []) == mods
             assert "set" not in train and "warm_start" not in train
@@ -821,7 +782,7 @@ def test_cnn_family_variants_differ_only_in_inputs_and_mods():
 @pytest.mark.parametrize("kind", CNN_TRAINERS)
 def test_cnn_family_evaluators_are_the_trainers_without_training(kind):
     """One evaluator per input scores every augmentation variant."""
-    train = load(CNN_TRAINERS[kind][0])
+    train = load(CNN_TRAINERS[kind])
     evaluate = load(CNN_EVALUATORS[kind])
     assert evaluate["model"] == train["model"]
     assert "train" not in evaluate and "validation" not in evaluate

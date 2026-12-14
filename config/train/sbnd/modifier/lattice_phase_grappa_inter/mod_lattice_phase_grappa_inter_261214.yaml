@@ -9,9 +9,8 @@ __meta__:
 
 # Shift each node and edge image by an independent random phase per axis during
 # training (off in evaluation). period auto resolves to the encoder's total
-# stride, 2**(depth-1) = 16. Restores the 261123 encoder setting on CNN
-# encoders built from encoder_cnn_261214. Deep-merged content rather than an
-# override, so it composes with the GrapPA graph augmentation mods.
+# stride, 2**(depth-1) = 16 for encoder_cnn_261214. Deep-merged content rather
+# than an override, so it composes with the GrapPA graph augmentation mods.
 model:
   modules:
     grappa:
