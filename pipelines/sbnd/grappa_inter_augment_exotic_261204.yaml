@@ -1,8 +1,7 @@
 # GrapPA-Inter graph augmentation family for the SBND exotics: node, edge and
 # ancestor-tree dropout, each at every probability in `probabilities`. Launch it
-# with --workspace set to the full_chain_261120_exotic workspace once
-# grappa_inter_cnn_reco_261203 has published the particle_graphs_ancestry stage
-# to both cache repositories.
+# with --workspace set to the full_chain_261120_exotic workspace once that
+# pipeline has cached the particle_graphs_ancestry stage of both splits.
 #
 # Every trainer is the exotic baseline (train_from_particle_cache_261120_exotic)
 # read from particle_graphs_ancestry, whose graphs, features and targets match

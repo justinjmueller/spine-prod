@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The SBND exotics pipeline `full_chain_261120_exotic` also caches
+  `particle_graphs_ancestry` (`particle_graphs_261203_exotic`): the six-class
+  particle graphs of `particle_aggregation` plus each node's ancestor, reco
+  membership and shape, read by the interaction GrapPA augmentation, CNN
+  encoder and GENIE pipelines. `particle_aggregation` is unchanged.
 - Added the SBND interaction GrapPA CNN encoder family
   `pipelines/sbnd/grappa_inter_cnn_encoder_261214.yaml`: the sparse CNN
   encoders trained from scratch on truth particles (`train_261214_cnn`) and on

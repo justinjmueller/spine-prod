@@ -2,8 +2,8 @@
 # node/edge encoders trained on truth and on reco particles, each without
 # augmentation, with lattice phase, and with lattice phase plus 10% ancestor
 # dropout. Launch it with --workspace set to the full_chain_261120_exotic
-# workspace once grappa_inter_cnn_reco_261203 has published the
-# particle_graphs_ancestry stage to both cache repositories.
+# workspace once that pipeline has cached the particle_graphs_ancestry stage of
+# both splits.
 #
 # Truth trainers (train_261214_cnn) build truth particle groups, graphs and
 # images live from the mixed LArCV lists, selected by the workspace's

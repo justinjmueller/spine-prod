@@ -757,8 +757,8 @@ precomputed.
 
 `sbnd/grappa_inter_augment_exotic_261204.yaml` trains the exotic baseline with
 one graph augmentation at a time. Launch it in the exotics workspace after
-`grappa_inter_cnn_reco_261203` has published `particle_graphs_ancestry` to both
-cache repositories.
+`full_chain_261120_exotic` has cached `particle_graphs_ancestry` for both
+splits.
 
 The trainer, `train_from_particle_cache_261204_exotic_ancestry`, is the exotic
 baseline reading `particle_graphs_ancestry` with the ancestor groups loaded;
@@ -788,8 +788,8 @@ Training logs, TensorBoard events and weights land in
 
 `sbnd/grappa_inter_cnn_encoder_261214.yaml` trains the sparse CNN node/edge
 encoders on truth and on reco particles, each with three augmentation
-settings. Launch it in the exotics workspace after `grappa_inter_cnn_reco_261203`
-has published `particle_graphs_ancestry` to both cache repositories.
+settings. Launch it in the exotics workspace after `full_chain_261120_exotic`
+has cached `particle_graphs_ancestry` for both splits.
 
 Truth trainers (`train_261214_cnn`) build truth particle groups, graphs and
 images live from the mixed lists, selected by the workspace's space-point

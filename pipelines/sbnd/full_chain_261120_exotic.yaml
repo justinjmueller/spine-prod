@@ -156,6 +156,32 @@ stages:
       grappa_shower: ${grappa_shower_weight}
       grappa_track: ${grappa_track_weight}
 
+  # Publish the same six-class particle graphs as a second stage that adds each
+  # node's ancestor (for grouped node dropout) and its reco membership and
+  # shape (for CNN encoders). particle_aggregation stays untouched; the GrapPA
+  # interaction study pipelines (augmentation, CNN encoder, GENIE) read this
+  # stage.
+  - name: cache_${split.name}_particle_graphs_ancestry
+    for_each:
+      collection: splits
+      as: split
+    depends_on: ["cache_${split.name}_fragment_graphs"]
+    config: cache/sbnd/grappa_shower_track/particle_graphs_261203_exotic.yaml
+    run_dir: ${split.cache_dir}/particle_graphs_ancestry
+    in_place: true
+    cache_repository: ${split.cache_repository}
+    cache_stage: particle_graphs_ancestry
+    sources:
+      primary:
+        source_list: ${split.source_list}
+      cache:
+        source: ${split.cache_repository}
+    entry_filter: ${split.entry_filter}
+    ntasks: ${split.cache_tasks}
+    module_weight:
+      grappa_shower: ${grappa_shower_weight}
+      grappa_track: ${grappa_track_weight}
+
   # Train interaction aggregation and six-class PID (from scratch unless --warm-start).
   - name: train_grappa_inter
     depends_on: [cache_train_particle_graphs, cache_validation_particle_graphs]
