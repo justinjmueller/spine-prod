@@ -2338,6 +2338,12 @@ def test_all_training_pipelines_declare_full_chain_warm_start_namespaces():
         "train_grappa_inter_cnn_reco_lattice": None,
         "train_grappa_inter_cnn_truth_lattice_ancestor_p10": None,
         "train_grappa_inter_cnn_reco_lattice_ancestor_p10": None,
+        "train_grappa_inter_cnn_noe_truth": None,
+        "train_grappa_inter_cnn_noe_reco": None,
+        "train_grappa_inter_cnn_noe_truth_lattice": None,
+        "train_grappa_inter_cnn_noe_reco_lattice": None,
+        "train_grappa_inter_cnn_noe_truth_lattice_ancestor_p10": None,
+        "train_grappa_inter_cnn_noe_reco_lattice_ancestor_p10": None,
     }
     pipeline_root = Path(__file__).parent.parent / "pipelines"
     training_pipeline_count = 0

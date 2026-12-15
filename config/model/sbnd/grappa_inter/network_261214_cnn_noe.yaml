@@ -1,0 +1,25 @@
+__meta__:
+  kind: fragment
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND grappa_inter standalone network with the exotics graph and PID head and a position-aware sparse CNN node encoder only (no edge features), without orientation
+
+# Node-only encoding (noe): the CNN encodes each particle image with its
+# normalized absolute position appended to the charge (coord_conv), and edges
+# carry no features, so the GNN edge MLP sees only the two node embeddings.
+# This removes the per-pair edge images, which dominate CNN memory.
+include: model/sbnd/grappa_inter/network_261214_cnn.yaml
+
+override:
+  # SPINE appends data_dim normalized coordinates to the num_input charge
+  # channel itself, so num_input stays 1 (four input channels in all)
+  node_encoder.coord_conv: true
+  # Required with coord_conv: voxel coordinates are divided by it. Matches the
+  # SBND chain's Graph-SPICE embedder (network_250328); covers the cached reco
+  # coordinates (up to ~1860 voxels)
+  node_encoder.spatial_size: 6144
+  # No edge encoder and no cached edge features: zero-width edge inputs
+  gnn_model.edge_feats: 0
+
+remove:
+  - edge_encoder

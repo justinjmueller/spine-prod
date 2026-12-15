@@ -1,0 +1,12 @@
+__meta__:
+  kind: bundle
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND six-class grappa_inter held-out evaluation on cached exotics particle graphs with a position-aware sparse CNN node encoder only
+
+# Scores any reco node-only CNN run: lattice phase and node dropout act only in
+# training, so every variant evaluates with this configuration.
+include: test/sbnd/grappa_inter/evaluate_reco_261214_cnn.yaml
+
+override:
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn_noe.yaml"

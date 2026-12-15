@@ -1,0 +1,22 @@
+__meta__:
+  kind: mod
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND interaction GrapPA node-only CNN encoder lattice-phase augmentation
+  name: lattice_phase_grappa_inter_noe
+  applies_to:
+    - mc
+
+# lattice_phase_grappa_inter for node-only encoding (network_261214_cnn_noe):
+# shift each node image by an independent random phase per axis during
+# training (off in evaluation). It touches only the node encoder, since the
+# two-encoder mod would recreate an edge_encoder block without a provider.
+# Coordinate channels are computed before the phase, so the normalized
+# position is unaffected. period auto resolves to the encoder's total stride,
+# 2**(depth-1) = 16.
+model:
+  modules:
+    grappa:
+      node_encoder:
+        lattice:
+          period: auto

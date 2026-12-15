@@ -1,0 +1,14 @@
+__meta__:
+  kind: bundle
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND six-class grappa_inter training from cached exotics particle graphs with a position-aware sparse CNN node encoder only, without augmentation
+
+# The reco CNN trainer with node-only encoding (network_261214_cnn_noe): same
+# cached graph, targets, batch and policy; neither edge images nor cached edge
+# features are used. Augmentations come only from mods
+# (lattice_phase_grappa_inter_noe, augment_grappa_inter).
+include: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+
+override:
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn_noe.yaml"

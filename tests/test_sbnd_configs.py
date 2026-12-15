@@ -603,6 +603,26 @@ CNN_FAMILY = {
     "_lattice": [LATTICE_MOD],
     "_lattice_ancestor_p10": [LATTICE_MOD, ANCESTOR_MOD],
 }
+# Node-only encoding (noe) twins of the CNN family
+NOE_TRAINERS = {
+    "truth": "train/sbnd/grappa_inter/train_261214_cnn_noe.yaml",
+    "reco": "train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml",
+}
+NOE_EVALUATORS = {
+    "truth": "test/sbnd/grappa_inter/evaluate_261214_cnn_noe.yaml",
+    "reco": "test/sbnd/grappa_inter/evaluate_reco_261214_cnn_noe.yaml",
+}
+NOE_LATTICE_MOD = "lattice_phase_grappa_inter_noe:261214"
+NOE_FAMILY = {
+    "": [],
+    "_lattice": [NOE_LATTICE_MOD],
+    "_lattice_ancestor_p10": [NOE_LATTICE_MOD, ANCESTOR_MOD],
+}
+# Stage infix -> (trainers, evaluators, variant mods)
+CNN_ENCODINGS = {
+    "": (CNN_TRAINERS, CNN_EVALUATORS, CNN_FAMILY),
+    "noe_": (NOE_TRAINERS, NOE_EVALUATORS, NOE_FAMILY),
+}
 
 
 @pytest.mark.parametrize("kind", CNN_TRAINERS)
@@ -741,49 +761,68 @@ def test_cnn_family_variants_differ_only_in_inputs_and_mods():
     }
 
     expected = []
-    for kind, fields in inputs.items():
-        for suffix, mods in CNN_FAMILY.items():
-            name = f"train_grappa_inter_cnn_{kind}{suffix}"
-            expected.append(name)
-            train = stages[name]
-            assert train["config"] == CNN_TRAINERS[kind]
-            assert train["stage"] == "train"
-            assert train.get("apply_mods", []) == mods
-            assert "set" not in train and "warm_start" not in train
-            assert all(train[key] == value for key, value in fields.items())
-            assert train["val_entry_fraction_range"] == [0.0, 0.5]
-            assert train["run_dir"] == f"{workspace}/train/{name[len('train_'):]}"
-            assert train["profile"] == "anl_polaris_capacity_full"
+    for infix, (trainers, evaluators, family) in CNN_ENCODINGS.items():
+        for kind, fields in inputs.items():
+            for suffix, mods in family.items():
+                name = f"train_grappa_inter_cnn_{infix}{kind}{suffix}"
+                expected.append(name)
+                check_cnn_family_stages(
+                    stages, name, trainers[kind], evaluators[kind], mods,
+                    kind, fields, workspace,
+                )
 
-            evaluate = stages[f"evaluate_grappa_inter_cnn_{kind}{suffix}"]
-            expected.append(evaluate["name"])
-            assert evaluate["config"] == CNN_EVALUATORS[kind]
-            assert evaluate["depends_on"] == [name]
-            assert evaluate["entry_fraction_range"] == [0.5, 1.0]
-            assert evaluate["weight_path"] == (
-                f"{train['run_dir']}/weights/snapshot-best.ckpt"
-            )
-            assert evaluate["run_dir"] == (
-                f"{workspace}/metrics/{name[len('train_'):]}"
-            )
-            if kind == "truth":
-                assert evaluate["source_list"] == fields["val_source_list"]
-                assert evaluate["entry_filter"] == fields["val_entry_filter"]
-                assert evaluate["profile"] == "anl_polaris_capacity_packed"
-                assert evaluate["ntasks"] == 4
-            else:
-                assert evaluate["source"] == fields["val_source"]
-                assert evaluate["profile"] == "anl_polaris_capacity_full"
-
-    # Six trainings and their evaluations, nothing else
-    assert sorted(stages) == sorted(expected)
+    # Twelve trainings and their evaluations, nothing else
+    assert sorted(stages) == sorted(
+        expected + [name.replace("train_", "evaluate_", 1) for name in expected]
+    )
 
 
-@pytest.mark.parametrize("kind", CNN_TRAINERS)
-def test_cnn_family_evaluators_are_the_trainers_without_training(kind):
-    """One evaluator per input scores every augmentation variant."""
-    train = load(CNN_TRAINERS[kind])
-    evaluate = load(CNN_EVALUATORS[kind])
+def check_cnn_family_stages(
+    stages, name, trainer, evaluator, mods, kind, fields, workspace
+):
+    """One family run: its training stage and its held-out evaluation."""
+    train = stages[name]
+    assert train["config"] == trainer
+    assert train["stage"] == "train"
+    assert train.get("apply_mods", []) == mods
+    assert "set" not in train and "warm_start" not in train
+    assert all(train[key] == value for key, value in fields.items())
+    assert train["val_entry_fraction_range"] == [0.0, 0.5]
+    assert train["run_dir"] == f"{workspace}/train/{name[len('train_'):]}"
+    assert train["profile"] == "anl_polaris_capacity_full"
+
+    evaluate = stages[name.replace("train_", "evaluate_", 1)]
+    assert evaluate["config"] == evaluator
+    assert evaluate["depends_on"] == [name]
+    assert evaluate["entry_fraction_range"] == [0.5, 1.0]
+    assert evaluate["weight_path"] == (
+        f"{train['run_dir']}/weights/snapshot-best.ckpt"
+    )
+    assert evaluate["run_dir"] == (
+        f"{workspace}/metrics/{name[len('train_'):]}"
+    )
+    if kind == "truth":
+        assert evaluate["source_list"] == fields["val_source_list"]
+        assert evaluate["entry_filter"] == fields["val_entry_filter"]
+        assert evaluate["profile"] == "anl_polaris_capacity_packed"
+        assert evaluate["ntasks"] == 4
+    else:
+        assert evaluate["source"] == fields["val_source"]
+        assert evaluate["profile"] == "anl_polaris_capacity_full"
+
+
+@pytest.mark.parametrize(
+    "trainer, evaluator",
+    [
+        (trainers[kind], evaluators[kind])
+        for trainers, evaluators, _ in CNN_ENCODINGS.values()
+        for kind in trainers
+    ],
+)
+def test_cnn_family_evaluators_are_the_trainers_without_training(trainer, evaluator):
+    """One evaluator per input and encoding scores every augmentation variant."""
+    train = load(trainer)
+    evaluate = load(evaluator)
     assert evaluate["model"] == train["model"]
     assert "train" not in evaluate and "validation" not in evaluate
     assert evaluate["base"]["iterations"] == -1
@@ -792,6 +831,81 @@ def test_cnn_family_evaluators_are_the_trainers_without_training(kind):
     reference = dict(train["io"]["loader"])
     reference.pop("sampler")
     assert loader == reference
+
+
+@pytest.mark.parametrize("kind", NOE_TRAINERS)
+def test_noe_trainers_drop_the_edge_encoder_for_a_positional_node_encoder(kind):
+    """Node-only twins differ from the CNN trainers only in the encoders."""
+    cnn = load(CNN_TRAINERS[kind])
+    noe = load(NOE_TRAINERS[kind])
+    cnn_grappa = cnn["model"]["modules"].pop("grappa")
+    noe_grappa = noe["model"]["modules"].pop("grappa")
+    cnn.pop("__meta__", None)
+    noe.pop("__meta__", None)
+    assert noe == cnn
+
+    # SPINE appends the normalized coordinates itself: one charge channel
+    node_encoder = dict(cnn_grappa["node_encoder"])
+    node_encoder.update(coord_conv=True, spatial_size=6144)
+    assert noe_grappa["node_encoder"] == node_encoder
+    assert noe_grappa["node_encoder"]["num_input"] == 1
+    assert "edge_encoder" not in noe_grappa
+    assert noe_grappa["gnn_model"].pop("edge_feats") == 0
+    assert cnn_grappa["gnn_model"].pop("edge_feats") == 64
+    for key in ("node_encoder", "edge_encoder"):
+        cnn_grappa.pop(key)
+        noe_grappa.pop(key, None)
+    assert noe_grappa == cnn_grappa
+
+
+def test_noe_lattice_phase_mod_touches_only_the_node_encoder():
+    import yaml
+
+    path = CONFIG / (
+        "train/sbnd/modifier/lattice_phase_grappa_inter_noe/"
+        "mod_lattice_phase_grappa_inter_noe_261214.yaml"
+    )
+    mod = yaml.safe_load(path.read_text())
+    assert mod["__meta__"]["kind"] == "mod"
+    assert mod["__meta__"]["name"] == "lattice_phase_grappa_inter_noe"
+    assert "override" not in mod
+    assert mod["model"]["modules"]["grappa"] == {
+        "node_encoder": {"lattice": {"period": "auto"}},
+    }
+
+
+@pytest.mark.parametrize("kind", NOE_TRAINERS)
+def test_noe_family_mods_add_only_their_augmentation(kind, tmp_path):
+    """Each node-only variant is its trainer plus its mods' content only, and
+    no mod brings back an edge encoder."""
+    manager = ConfigManager(ROOT)
+
+    def compose(mods, tag):
+        job = tmp_path / tag
+        job.mkdir()
+        config = spine_config.load_config_file(
+            manager.create_composite_config(NOE_TRAINERS[kind], mods, job),
+            download=False,
+        )
+        config.pop("__meta__", None)
+        return config
+
+    plain = compose([], "plain")
+    lattice = compose([NOE_LATTICE_MOD], "lattice")
+    both = compose([NOE_LATTICE_MOD, ANCESTOR_MOD], "both")
+
+    for config in (lattice, both):
+        assert "edge_encoder" not in config["model"]["modules"]["grappa"]
+    node_encoder = lattice["model"]["modules"]["grappa"]["node_encoder"]
+    assert node_encoder.pop("lattice") == {"period": "auto"}
+    assert lattice == plain
+
+    assert both["model"]["modules"]["grappa"].pop("augment") == {
+        "node_dropout": {"probability": 0.1, "group_by": "ancestor", "keep_one": True}
+    }
+    node_encoder = both["model"]["modules"]["grappa"]["node_encoder"]
+    assert node_encoder.pop("lattice") == {"period": "auto"}
+    assert both == plain
 
 
 GENIE_CACHE_FIELDS = (

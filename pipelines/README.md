@@ -722,6 +722,17 @@ evaluations shard the cache entries over the node's four GPUs.
 Training logs, TensorBoard events and weights land in
 `train/grappa_inter_cnn_<inputs>[_<augmentation>]`.
 
+Every run has a node-only encoding (noe) twin, `train_grappa_inter_cnn_noe_<inputs>[_<augmentation>]`
+with its `evaluate_*` stage, trained with `train_261214_cnn_noe` /
+`train_reco_261214_cnn_noe` and scored with `evaluate_261214_cnn_noe` /
+`evaluate_reco_261214_cnn_noe`. Their network, `network_261214_cnn_noe`, keeps
+the CNN node encoder but appends each voxel's normalized absolute position to
+its charge (`coord_conv`, `spatial_size: 6144` as the SBND chain's
+Graph-SPICE), drops the edge encoder, and gives edges no features, so the GNN
+edge MLP sees only the two node embeddings. Without per-pair edge images it needs far less GPU memory. Its
+lattice phase uses the node-only mod `lattice_phase_grappa_inter_noe:261214`;
+ancestor dropout uses the same `augment_grappa_inter:261203`.
+
 ### SBND interaction GrapPA GENIE validation (`261205`)
 
 `sbnd/grappa_inter_genie_261205.yaml` validates the exotics interaction GrapPA

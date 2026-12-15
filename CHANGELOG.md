@@ -23,7 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   network (`network_261214_cnn`: exotics graph and six-class head, CNN node and
   edge encoders without augmentation, no orientation) and train 16 events per
   GPU. Augmentation comes only from mods: the new `lattice_phase_grappa_inter`
-  and `augment_grappa_inter`.
+  and `augment_grappa_inter`. Each run has a node-only encoding twin
+  (`*_cnn_noe_*`, `network_261214_cnn_noe`): a position-aware CNN node encoder
+  (`coord_conv`, `spatial_size: 6144` as the SBND chain's Graph-SPICE), no
+  edge encoder and no edge features, with the node-only lattice-phase mod
+  `lattice_phase_grappa_inter_noe`.
 - Added the SBND interaction GrapPA GENIE validation pipeline
   `pipelines/sbnd/grappa_inter_genie_261205.yaml`: caches every entry of the
   GENIE full-flux and kaon-exclusive samples (no space-point filter, so no
