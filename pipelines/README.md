@@ -729,9 +729,22 @@ with its `evaluate_*` stage, trained with `train_261214_cnn_noe` /
 the CNN node encoder but appends each voxel's normalized absolute position to
 its charge (`coord_conv`, `spatial_size: 6144` as the SBND chain's
 Graph-SPICE), drops the edge encoder, and gives edges no features, so the GNN
-edge MLP sees only the two node embeddings. Without per-pair edge images it needs far less GPU memory. Its
-lattice phase uses the node-only mod `lattice_phase_grappa_inter_noe:261214`;
-ancestor dropout uses the same `augment_grappa_inter:261203`.
+edge MLP sees only the two node embeddings. Without per-pair edge images it
+needs far less GPU memory, so it trains at the baseline's 128 events per GPU
+(the edge CNN runs at 16). Its lattice phase uses the node-only mod
+`lattice_phase_grappa_inter_noe:261214`; ancestor dropout uses the same
+`augment_grappa_inter:261203`.
+
+Every run also has a hybrid (geoe) twin,
+`train_grappa_inter_cnn_geoe_<inputs>[_<augmentation>]` with its `evaluate_*`
+stage, trained with `train_261214_cnn_geoe` / `train_reco_261214_cnn_geoe` and
+scored with `evaluate_261214_cnn_geoe` / `evaluate_reco_261214_cnn_geoe`. Its
+network, `network_261214_cnn_geoe`, is the node-only network with the
+baseline's 19 geometric edge features restored (the closest voxel of each
+particle to the other, their unit displacement and distance, and the
+displacement's outer product): truth runs compute them live, reco runs read
+the exotic baseline's cached `particle_graph_edge_features`, so only the node
+encoder differs from the baseline. It shares the node-only mods and batch.
 
 ### SBND interaction GrapPA GENIE validation (`261205`)
 

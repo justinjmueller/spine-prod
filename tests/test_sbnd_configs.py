@@ -618,10 +618,20 @@ NOE_FAMILY = {
     "_lattice": [NOE_LATTICE_MOD],
     "_lattice_ancestor_p10": [NOE_LATTICE_MOD, ANCESTOR_MOD],
 }
+# Hybrid (geoe) twins: the node-only CNN with geometric edge features
+GEOE_TRAINERS = {
+    "truth": "train/sbnd/grappa_inter/train_261214_cnn_geoe.yaml",
+    "reco": "train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml",
+}
+GEOE_EVALUATORS = {
+    "truth": "test/sbnd/grappa_inter/evaluate_261214_cnn_geoe.yaml",
+    "reco": "test/sbnd/grappa_inter/evaluate_reco_261214_cnn_geoe.yaml",
+}
 # Stage infix -> (trainers, evaluators, variant mods)
 CNN_ENCODINGS = {
     "": (CNN_TRAINERS, CNN_EVALUATORS, CNN_FAMILY),
     "noe_": (NOE_TRAINERS, NOE_EVALUATORS, NOE_FAMILY),
+    "geoe_": (GEOE_TRAINERS, GEOE_EVALUATORS, NOE_FAMILY),
 }
 
 
@@ -771,7 +781,7 @@ def test_cnn_family_variants_differ_only_in_inputs_and_mods():
                     kind, fields, workspace,
                 )
 
-    # Twelve trainings and their evaluations, nothing else
+    # Eighteen trainings and their evaluations, nothing else
     assert sorted(stages) == sorted(
         expected + [name.replace("train_", "evaluate_", 1) for name in expected]
     )
@@ -835,13 +845,16 @@ def test_cnn_family_evaluators_are_the_trainers_without_training(trainer, evalua
 
 @pytest.mark.parametrize("kind", NOE_TRAINERS)
 def test_noe_trainers_drop_the_edge_encoder_for_a_positional_node_encoder(kind):
-    """Node-only twins differ from the CNN trainers only in the encoders."""
+    """Node-only twins differ from the CNN trainers only in the encoders and
+    in training at the baseline's batch."""
     cnn = load(CNN_TRAINERS[kind])
     noe = load(NOE_TRAINERS[kind])
     cnn_grappa = cnn["model"]["modules"].pop("grappa")
     noe_grappa = noe["model"]["modules"].pop("grappa")
     cnn.pop("__meta__", None)
     noe.pop("__meta__", None)
+    assert cnn["io"]["loader"].pop("minibatch_size") == 16
+    assert noe["io"]["loader"].pop("minibatch_size") == 128
     assert noe == cnn
 
     # SPINE appends the normalized coordinates itself: one charge channel
@@ -1110,3 +1123,66 @@ def test_logit_writer_adds_only_an_hdf5_writer_to_the_validator():
     assert writer["model"].pop("to_numpy") is True
     validator["model"].pop("to_numpy", None)
     assert writer == validator
+
+
+@pytest.mark.parametrize("kind", GEOE_TRAINERS)
+def test_geoe_trainers_add_geometric_edges_to_the_node_only_trainers(kind):
+    """Hybrid twins are the node-only trainers with the baseline's 19 geometric
+    edge features: computed live for truth, read from the cache for reco."""
+    noe = load(NOE_TRAINERS[kind])
+    geoe = load(GEOE_TRAINERS[kind])
+    noe_grappa = noe["model"]["modules"].pop("grappa")
+    geoe_grappa = geoe["model"]["modules"].pop("grappa")
+    noe.pop("__meta__", None)
+    geoe.pop("__meta__", None)
+
+    edge_features = geoe["model"]["network_input"].pop("edge_features", None)
+    if kind == "reco":
+        assert edge_features == "particle_graph_edge_features"
+        assert edge_features in geoe["io"]["loader"]["dataset"]["keys"]
+    else:
+        assert edge_features is None
+    assert geoe == noe
+    assert geoe["io"]["loader"]["minibatch_size"] == 128
+
+    assert geoe_grappa.pop("edge_encoder") == {"provider": "geo", "use_numpy": True}
+    assert geoe_grappa["gnn_model"].pop("edge_feats") == 19
+    assert noe_grappa["gnn_model"].pop("edge_feats") == 0
+    assert geoe_grappa == noe_grappa
+
+
+@pytest.mark.parametrize("kind", GEOE_TRAINERS)
+def test_geoe_family_mods_add_only_their_augmentation(kind, tmp_path):
+    """The node-only lattice mod shifts only the CNN node images; the geometric
+    edge encoder is untouched."""
+    manager = ConfigManager(ROOT)
+
+    def compose(mods, tag):
+        job = tmp_path / tag
+        job.mkdir()
+        config = spine_config.load_config_file(
+            manager.create_composite_config(GEOE_TRAINERS[kind], mods, job),
+            download=False,
+        )
+        config.pop("__meta__", None)
+        return config
+
+    plain = compose([], "plain")
+    lattice = compose([NOE_LATTICE_MOD], "lattice")
+    both = compose([NOE_LATTICE_MOD, ANCESTOR_MOD], "both")
+
+    for config in (lattice, both):
+        assert config["model"]["modules"]["grappa"]["edge_encoder"] == {
+            "provider": "geo",
+            "use_numpy": True,
+        }
+    node_encoder = lattice["model"]["modules"]["grappa"]["node_encoder"]
+    assert node_encoder.pop("lattice") == {"period": "auto"}
+    assert lattice == plain
+
+    assert both["model"]["modules"]["grappa"].pop("augment") == {
+        "node_dropout": {"probability": 0.1, "group_by": "ancestor", "keep_one": True}
+    }
+    node_encoder = both["model"]["modules"]["grappa"]["node_encoder"]
+    assert node_encoder.pop("lattice") == {"period": "auto"}
+    assert both == plain

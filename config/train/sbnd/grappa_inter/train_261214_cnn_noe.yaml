@@ -5,9 +5,12 @@ __meta__:
   description: SBND standalone grappa_inter training from truth particle groups with a position-aware sparse CNN node encoder only, without augmentation
 
 # The truth CNN trainer with node-only encoding (network_261214_cnn_noe): same
-# inputs, objectives, batch and policy. Augmentations come only from mods
-# (lattice_phase_grappa_inter_noe, augment_grappa_inter).
+# inputs, objectives and policy, with the baseline's batch. Augmentations come
+# only from mods (lattice_phase_grappa_inter_noe, augment_grappa_inter).
 include: train/sbnd/grappa_inter/train_261214_cnn.yaml
 
 override:
   model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn_noe.yaml"
+  # No pair images: the baseline's 128 events per GPU (512 on four) fit an
+  # A100, where the edge CNN needs 16
+  io.loader.minibatch_size: 128

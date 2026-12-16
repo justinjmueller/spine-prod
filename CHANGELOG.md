@@ -27,7 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`*_cnn_noe_*`, `network_261214_cnn_noe`): a position-aware CNN node encoder
   (`coord_conv`, `spatial_size: 6144` as the SBND chain's Graph-SPICE), no
   edge encoder and no edge features, with the node-only lattice-phase mod
-  `lattice_phase_grappa_inter_noe`.
+  `lattice_phase_grappa_inter_noe`, trained at the baseline's 128 events per
+  GPU. Each run also has a hybrid twin (`*_cnn_geoe_*`,
+  `network_261214_cnn_geoe`): the node-only network with the baseline's 19
+  geometric edge features, computed live for truth and read from the cache
+  for reco, sharing the node-only mods and batch.
 - Added the SBND interaction GrapPA GENIE validation pipeline
   `pipelines/sbnd/grappa_inter_genie_261205.yaml`: caches every entry of the
   GENIE full-flux and kaon-exclusive samples (no space-point filter, so no

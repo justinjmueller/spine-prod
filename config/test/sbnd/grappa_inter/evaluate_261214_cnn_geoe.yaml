@@ -1,0 +1,12 @@
+__meta__:
+  kind: bundle
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND standalone grappa_inter held-out evaluation from truth particle groups with a position-aware sparse CNN node encoder and geometric edge features
+
+# Scores any truth hybrid (geoe) run: lattice phase and node dropout act only
+# in training, so every variant evaluates with this configuration.
+include: test/sbnd/grappa_inter/evaluate_261214_cnn_noe.yaml
+
+override:
+  model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn_geoe.yaml"

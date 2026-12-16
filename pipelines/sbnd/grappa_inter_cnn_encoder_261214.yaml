@@ -26,7 +26,13 @@
 # *_cnn_noe_<input><variant>: the node CNN appends each voxel's normalized
 # absolute position to its charge (coord_conv), there is no edge encoder, and
 # edges carry no features (network_261214_cnn_noe). Its lattice phase uses the
-# node-only mod lattice_phase_grappa_inter_noe.
+# node-only mod lattice_phase_grappa_inter_noe. Node-only runs train at the
+# baseline's 128 events per GPU, the edge CNN runs at 16.
+#
+# Each run also has a hybrid (geoe) twin, named *_cnn_geoe_<input><variant>:
+# the node-only CNN with the baseline's 19 geometric edge features
+# (network_261214_cnn_geoe), computed live for truth and read from the cache
+# for reco. It shares the node-only mods and batch.
 
 workspace: null
 
@@ -46,6 +52,11 @@ variables:
   reco_noe_trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml
   truth_noe_evaluator: test/sbnd/grappa_inter/evaluate_261214_cnn_noe.yaml
   reco_noe_evaluator: test/sbnd/grappa_inter/evaluate_reco_261214_cnn_noe.yaml
+  # Hybrid (geoe): position-aware node CNN, geometric edge features
+  truth_geoe_trainer: train/sbnd/grappa_inter/train_261214_cnn_geoe.yaml
+  reco_geoe_trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+  truth_geoe_evaluator: test/sbnd/grappa_inter/evaluate_261214_cnn_geoe.yaml
+  reco_geoe_evaluator: test/sbnd/grappa_inter/evaluate_reco_261214_cnn_geoe.yaml
 
 collections:
   # Stage and run-directory suffix of each augmentation setting
@@ -199,6 +210,72 @@ stages:
     run_dir: ${workspace}/train/grappa_inter_cnn_noe_reco_lattice_ancestor_p10
     tensorboard: true
 
+  # Hybrid (geoe): the same six runs with the position-aware node CNN and
+  # geometric edge features. Lattice phase uses the node-only mod.
+  - name: train_grappa_inter_cnn_geoe_truth
+    config: ${truth_geoe_trainer}
+    stage: train
+    source_list: ${train_source_list}
+    val_source_list: ${validation_source_list}
+    entry_filter: ${train_filter}
+    val_entry_filter: ${validation_filter}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_geoe_truth
+    tensorboard: true
+
+  - name: train_grappa_inter_cnn_geoe_reco
+    config: ${reco_geoe_trainer}
+    stage: train
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_geoe_reco
+    tensorboard: true
+
+  - name: train_grappa_inter_cnn_geoe_truth_lattice
+    config: ${truth_geoe_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter_noe:261214"]
+    source_list: ${train_source_list}
+    val_source_list: ${validation_source_list}
+    entry_filter: ${train_filter}
+    val_entry_filter: ${validation_filter}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_geoe_truth_lattice
+    tensorboard: true
+
+  - name: train_grappa_inter_cnn_geoe_reco_lattice
+    config: ${reco_geoe_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter_noe:261214"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_geoe_reco_lattice
+    tensorboard: true
+
+  - name: train_grappa_inter_cnn_geoe_truth_lattice_ancestor_p10
+    config: ${truth_geoe_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter_noe:261214", "augment_grappa_inter:261203"]
+    source_list: ${train_source_list}
+    val_source_list: ${validation_source_list}
+    entry_filter: ${train_filter}
+    val_entry_filter: ${validation_filter}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_geoe_truth_lattice_ancestor_p10
+    tensorboard: true
+
+  - name: train_grappa_inter_cnn_geoe_reco_lattice_ancestor_p10
+    config: ${reco_geoe_trainer}
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter_noe:261214", "augment_grappa_inter:261203"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_cnn_geoe_reco_lattice_ancestor_p10
+    tensorboard: true
+
   # Truth evaluations split the validation files over four packed single-GPU
   # tasks.
   - name: evaluate_grappa_inter_cnn_truth${v.suffix}
@@ -256,3 +333,30 @@ stages:
     entry_fraction_range: [0.5, 1.0]
     weight_path: ${workspace}/train/grappa_inter_cnn_noe_reco${v.suffix}/weights/snapshot-best.ckpt
     run_dir: ${workspace}/metrics/grappa_inter_cnn_noe_reco${v.suffix}
+
+  - name: evaluate_grappa_inter_cnn_geoe_truth${v.suffix}
+    for_each:
+      collection: variants
+      as: v
+    depends_on: ["train_grappa_inter_cnn_geoe_truth${v.suffix}"]
+    config: ${truth_geoe_evaluator}
+    profile: anl_polaris_capacity_packed
+    time: "04:00:00"
+    source_list: ${validation_source_list}
+    entry_filter: ${validation_filter}
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_cnn_geoe_truth${v.suffix}/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_cnn_geoe_truth${v.suffix}
+    ntasks: 4
+
+  - name: evaluate_grappa_inter_cnn_geoe_reco${v.suffix}
+    for_each:
+      collection: variants
+      as: v
+    depends_on: ["train_grappa_inter_cnn_geoe_reco${v.suffix}"]
+    config: ${reco_geoe_evaluator}
+    time: "04:00:00"
+    source: ${validation_cache}
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_cnn_geoe_reco${v.suffix}/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_cnn_geoe_reco${v.suffix}

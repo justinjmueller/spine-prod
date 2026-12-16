@@ -1,0 +1,18 @@
+__meta__:
+  kind: fragment
+  version: "261214"
+  date: "2026-12-14"
+  description: SBND grappa_inter standalone network with the exotics graph and PID head, a position-aware sparse CNN node encoder and geometric edge features, without orientation
+
+# Hybrid (geoe): the node-only CNN encoder (network_261214_cnn_noe) with the
+# baseline's 19 geometric edge features restored (closest voxel of each
+# particle to the other, their unit displacement and distance, and its outer
+# product), so pair decisions see the pair geometry while particle appearance
+# comes from the CNN. Reco trainers feed the cached features instead.
+include: model/sbnd/grappa_inter/network_261214_cnn_noe.yaml
+
+override:
+  edge_encoder:
+    provider: geo
+    use_numpy: true
+  gnn_model.edge_feats: 19

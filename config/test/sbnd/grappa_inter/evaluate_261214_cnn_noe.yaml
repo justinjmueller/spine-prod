@@ -10,3 +10,5 @@ include: test/sbnd/grappa_inter/evaluate_261214_cnn.yaml
 
 override:
   model.modules.grappa: !include "model/sbnd/grappa_inter/network_261214_cnn_noe.yaml"
+  # The node-only trainers' batch
+  io.loader.minibatch_size: 128
