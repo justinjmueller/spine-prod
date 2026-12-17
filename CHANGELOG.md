@@ -32,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `network_261214_cnn_geoe`): the node-only network with the baseline's 19
   geometric edge features, computed live for truth and read from the cache
   for reco, sharing the node-only mods and batch.
+- Added the SBND interaction GrapPA GNN capacity family
+  `pipelines/sbnd/grappa_inter_gnn_capacity_261216.yaml`: the exotic baseline
+  and the reco hybrid with lattice phase, each retrained from scratch with
+  five message-passing rounds instead of three (`gnn_mp5`) or with 256-wide
+  edge, message and aggregation MLPs instead of 128 (`gnn_w256`). Only the GNN
+  differs from the reference trainers
+  (`train_from_particle_cache_261216_exotic_ancestry_gnn_*`,
+  `train_reco_261216_cnn_geoe_gnn_*`); each hybrid run is scored on the
+  held-out validation half (`evaluate_reco_261216_cnn_geoe_gnn_*`).
 - Added the SBND interaction GrapPA GENIE validation pipeline
   `pipelines/sbnd/grappa_inter_genie_261205.yaml`: caches every entry of the
   GENIE full-flux and kaon-exclusive samples (no space-point filter, so no

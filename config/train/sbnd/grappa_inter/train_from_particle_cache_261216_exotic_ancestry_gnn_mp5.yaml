@@ -1,0 +1,14 @@
+__meta__:
+  kind: bundle
+  version: "261216"
+  date: "2026-12-16"
+  description: SBND six-class grappa_inter exotic baseline training from cached particle graphs with five GNN message-passing rounds
+
+# The exotic baseline (train_from_particle_cache_261204_exotic_ancestry, no
+# mod) with only the GNN changed.
+# Five message-passing rounds instead of the default three (GNN capacity
+# test): ancestry and primary information propagates two hops further.
+include: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+
+override:
+  model.modules.grappa.gnn_model.num_mp: 5

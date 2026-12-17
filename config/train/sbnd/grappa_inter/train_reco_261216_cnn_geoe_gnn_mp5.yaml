@@ -1,0 +1,14 @@
+__meta__:
+  kind: bundle
+  version: "261216"
+  date: "2026-12-16"
+  description: SBND six-class grappa_inter hybrid (CNN node encoder, geometric edge features) training from cached exotics particle graphs with five GNN message-passing rounds
+
+# The reco hybrid trainer (train_reco_261214_cnn_geoe) with only the GNN
+# changed; augmentations come only from mods.
+# Five message-passing rounds instead of the default three (GNN capacity
+# test): ancestry and primary information propagates two hops further.
+include: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+
+override:
+  model.modules.grappa.gnn_model.num_mp: 5

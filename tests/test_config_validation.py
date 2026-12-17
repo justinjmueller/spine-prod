@@ -2350,6 +2350,12 @@ def test_all_training_pipelines_declare_full_chain_warm_start_namespaces():
         "train_grappa_inter_cnn_geoe_reco_lattice": None,
         "train_grappa_inter_cnn_geoe_truth_lattice_ancestor_p10": None,
         "train_grappa_inter_cnn_geoe_reco_lattice_ancestor_p10": None,
+        # GNN capacity family: always from scratch (the deeper or wider GNN has
+        # no full-chain source)
+        "train_grappa_inter_gnn_mp5_baseline": None,
+        "train_grappa_inter_gnn_w256_baseline": None,
+        "train_grappa_inter_gnn_mp5_cnn_geoe_reco_lattice": None,
+        "train_grappa_inter_gnn_w256_cnn_geoe_reco_lattice": None,
     }
     pipeline_root = Path(__file__).parent.parent / "pipelines"
     training_pipeline_count = 0

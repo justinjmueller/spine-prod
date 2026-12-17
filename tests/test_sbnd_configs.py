@@ -1186,3 +1186,94 @@ def test_geoe_family_mods_add_only_their_augmentation(kind, tmp_path):
     node_encoder = both["model"]["modules"]["grappa"]["node_encoder"]
     assert node_encoder.pop("lattice") == {"period": "auto"}
     assert both == plain
+
+
+GNN_OPTIONS = ("gnn_mp5", "gnn_w256")
+GNN_REFERENCES = {
+    "baseline": (
+        "train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml",
+        "train/sbnd/grappa_inter/train_from_particle_cache_261216_exotic_ancestry_{}.yaml",
+    ),
+    "cnn_geoe_reco": (
+        GEOE_TRAINERS["reco"],
+        "train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_{}.yaml",
+    ),
+}
+GNN_MLPS = (("edge_layer", "mlp"), ("node_layer", "message_mlp"), ("node_layer", "aggr_mlp"))
+
+
+def strip_gnn_option(gnn, option):
+    """Undo one GNN capacity option in place, checking what it changed."""
+    if option == "gnn_mp5":
+        assert gnn.pop("num_mp") == 5
+    else:
+        assert "num_mp" not in gnn
+        for layer, mlp in GNN_MLPS:
+            assert gnn[layer][mlp]["width"] == 256
+            gnn[layer][mlp]["width"] = 128
+
+
+@pytest.mark.parametrize("option", GNN_OPTIONS)
+@pytest.mark.parametrize("reference", GNN_REFERENCES)
+def test_gnn_capacity_trainers_change_only_the_gnn(reference, option):
+    """Each option is its reference trainer with a deeper or wider GNN."""
+    path, template = GNN_REFERENCES[reference]
+    base = load(path)
+    larger = load(template.format(option))
+    base.pop("__meta__", None)
+    larger.pop("__meta__", None)
+    assert "num_mp" not in base["model"]["modules"]["grappa"]["gnn_model"]
+    strip_gnn_option(larger["model"]["modules"]["grappa"]["gnn_model"], option)
+    assert larger == base
+
+
+@pytest.mark.parametrize("option", GNN_OPTIONS)
+def test_gnn_capacity_evaluators_match_their_hybrid_trainers(option):
+    """Each evaluator is the hybrid evaluator with its trainer's GNN, so the
+    checkpoints load."""
+    train = load(f"train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_{option}.yaml")
+    evaluate = load(f"test/sbnd/grappa_inter/evaluate_reco_261216_cnn_geoe_{option}.yaml")
+    reference = load(GEOE_EVALUATORS["reco"])
+    assert evaluate["model"] == train["model"]
+    evaluate.pop("__meta__", None)
+    reference.pop("__meta__", None)
+    strip_gnn_option(evaluate["model"]["modules"]["grappa"]["gnn_model"], option)
+    assert evaluate == reference
+
+
+def test_gnn_capacity_family_stages():
+    workspace = "/tmp/sbnd-gnn-family"
+    pipeline = PipelineDefinition.load(
+        ROOT / "pipelines/sbnd/grappa_inter_gnn_capacity_261216.yaml",
+        workspace_override=workspace,
+    )
+    stages = {stage["name"]: stage for stage in pipeline.stages}
+    reco = {
+        "source": f"{workspace}/cache/train.spine-cache",
+        "val_source": f"{workspace}/cache/validation.spine-cache",
+    }
+
+    expected = []
+    for option in GNN_OPTIONS:
+        name = f"train_grappa_inter_{option}_baseline"
+        expected.append(name)
+        train = stages[name]
+        assert train["config"] == GNN_REFERENCES["baseline"][1].format(option)
+        assert train["stage"] == "train"
+        assert "apply_mods" not in train and "set" not in train
+        assert "warm_start" not in train
+        assert all(train[key] == value for key, value in reco.items())
+        assert train["val_entry_fraction_range"] == [0.0, 0.5]
+        assert train["run_dir"] == f"{workspace}/train/grappa_inter_{option}_baseline"
+        assert train["profile"] == "anl_polaris_capacity_full"
+
+        name = f"train_grappa_inter_{option}_cnn_geoe_reco_lattice"
+        expected += [name, name.replace("train_", "evaluate_", 1)]
+        check_cnn_family_stages(
+            stages, name,
+            GNN_REFERENCES["cnn_geoe_reco"][1].format(option),
+            f"test/sbnd/grappa_inter/evaluate_reco_261216_cnn_geoe_{option}.yaml",
+            [NOE_LATTICE_MOD], "reco", reco, workspace,
+        )
+
+    assert sorted(stages) == sorted(expected)

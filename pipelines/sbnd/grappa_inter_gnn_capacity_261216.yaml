@@ -1,0 +1,83 @@
+# GrapPA-Inter GNN capacity family for the SBND exotics: the message-passing
+# GNN shared by the exotic baseline and the CNN hybrid, made deeper or wider.
+# Launch it with --workspace set to the full_chain_261120_exotic workspace once
+# that pipeline has cached the particle_graphs_ancestry stage of both splits.
+#
+# Both reference runs fit their edge and primary losses no better on training
+# than on validation, so the shared GNN (three message-passing rounds, MLPs 128
+# wide and 3 deep) may be the ceiling. Each option changes only the GNN:
+#   gnn_mp5   five message-passing rounds instead of three
+#   gnn_w256  edge, message and aggregation MLPs 256 wide instead of 128
+# and is trained on two inputs:
+#   baseline       the exotic baseline (geometric node and edge features, no
+#                  augmentation), as grappa_inter_augment_exotic_261204 without
+#                  a mod
+#   cnn_geoe_reco  the reco hybrid with lattice phase (CNN node encoder,
+#                  cached geometric edge features), as
+#                  train_grappa_inter_cnn_geoe_reco_lattice in
+#                  grappa_inter_cnn_encoder_261214
+# If the baseline gains too, the GNN was the limit for both. Every run trains
+# from scratch, so the pipeline rejects --warm-start. Each hybrid run has an
+# evaluate_* stage on the held-out half [0.5, 1.0] of the validation split, as
+# in the CNN encoder family. Select runs with --select-stage, e.g.
+# train_grappa_inter_gnn_mp5_baseline.
+
+workspace: null
+
+variables:
+  train_cache: ${workspace}/cache/train.spine-cache
+  validation_cache: ${workspace}/cache/validation.spine-cache
+
+collections:
+  # Stage, run-directory and config suffix of each GNN option
+  options:
+    - name: gnn_mp5
+    - name: gnn_w256
+
+defaults:
+  profile: anl_polaris_capacity_full
+  time: "72:00:00"
+
+stages:
+  # Exotic baseline with the larger GNN. The baseline trains in under six
+  # hours; the margin covers the costlier GNN.
+  - name: train_grappa_inter_${o.name}_baseline
+    for_each:
+      collection: options
+      as: o
+    config: train/sbnd/grappa_inter/train_from_particle_cache_261216_exotic_ancestry_${o.name}.yaml
+    stage: train
+    time: "12:00:00"
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_${o.name}_baseline
+    tensorboard: true
+
+  # Reco hybrid with lattice phase and the larger GNN.
+  - name: train_grappa_inter_${o.name}_cnn_geoe_reco_lattice
+    for_each:
+      collection: options
+      as: o
+    config: train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_${o.name}.yaml
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter_noe:261214"]
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_${o.name}_cnn_geoe_reco_lattice
+    tensorboard: true
+
+  # Reco evaluations shard the cache entries over the node's four GPUs; each
+  # rank writes its own CSV log.
+  - name: evaluate_grappa_inter_${o.name}_cnn_geoe_reco_lattice
+    for_each:
+      collection: options
+      as: o
+    depends_on: ["train_grappa_inter_${o.name}_cnn_geoe_reco_lattice"]
+    config: test/sbnd/grappa_inter/evaluate_reco_261216_cnn_geoe_${o.name}.yaml
+    time: "04:00:00"
+    source: ${validation_cache}
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/grappa_inter_${o.name}_cnn_geoe_reco_lattice/weights/snapshot-best.ckpt
+    run_dir: ${workspace}/metrics/grappa_inter_${o.name}_cnn_geoe_reco_lattice

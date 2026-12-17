@@ -1,0 +1,16 @@
+__meta__:
+  kind: bundle
+  version: "261216"
+  date: "2026-12-16"
+  description: SBND six-class grappa_inter hybrid (CNN node encoder, geometric edge features) training from cached exotics particle graphs with 256-wide GNN MLPs
+
+# The reco hybrid trainer (train_reco_261214_cnn_geoe) with only the GNN
+# changed; augmentations come only from mods.
+# Edge, message and aggregation MLPs 256 wide instead of 128 (GNN capacity
+# test); depth, activation and normalization unchanged.
+include: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+
+override:
+  model.modules.grappa.gnn_model.edge_layer.mlp.width: 256
+  model.modules.grappa.gnn_model.node_layer.message_mlp.width: 256
+  model.modules.grappa.gnn_model.node_layer.aggr_mlp.width: 256

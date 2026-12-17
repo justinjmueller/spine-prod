@@ -1,0 +1,14 @@
+__meta__:
+  kind: bundle
+  version: "261216"
+  date: "2026-12-16"
+  description: SBND six-class grappa_inter held-out evaluation of the reco hybrid with 256-wide GNN MLPs
+
+# evaluate_reco_261214_cnn_geoe with the GNN of train_reco_261216_cnn_geoe_gnn_w256,
+# so its checkpoints load. Scores every augmentation variant.
+include: test/sbnd/grappa_inter/evaluate_reco_261214_cnn_geoe.yaml
+
+override:
+  model.modules.grappa.gnn_model.edge_layer.mlp.width: 256
+  model.modules.grappa.gnn_model.node_layer.message_mlp.width: 256
+  model.modules.grappa.gnn_model.node_layer.aggr_mlp.width: 256

@@ -746,6 +746,30 @@ displacement's outer product): truth runs compute them live, reco runs read
 the exotic baseline's cached `particle_graph_edge_features`, so only the node
 encoder differs from the baseline. It shares the node-only mods and batch.
 
+### SBND interaction GrapPA GNN capacity family (`261216`)
+
+`pipelines/sbnd/grappa_inter_gnn_capacity_261216.yaml` tests whether the
+message-passing GNN shared by the exotic baseline and the CNN hybrid limits
+the edge and primary heads, which fit no better on training than on
+validation. Each option changes only the GNN:
+
+| Option | Change |
+|---|---|
+| `gnn_mp5` | five message-passing rounds (`num_mp`) instead of three |
+| `gnn_w256` | edge, message and aggregation MLPs 256 wide instead of 128 |
+
+Each is trained on two inputs, from scratch:
+
+- `train_grappa_inter_<option>_baseline`: the exotic baseline
+  (`train_from_particle_cache_261216_exotic_ancestry_<option>`, no mod).
+- `train_grappa_inter_<option>_cnn_geoe_reco_lattice`: the reco hybrid with
+  the node-only lattice mod (`train_reco_261216_cnn_geoe_<option>`), with its
+  `evaluate_*` stage on the held-out validation half
+  (`evaluate_reco_261216_cnn_geoe_<option>`).
+
+Launch it with `--workspace` set to the `full_chain_261120_exotic` workspace,
+e.g. `--select-stage train_grappa_inter_gnn_mp5_baseline`.
+
 ### SBND interaction GrapPA GENIE validation (`261205`)
 
 `sbnd/grappa_inter_genie_261205.yaml` validates the exotics interaction GrapPA

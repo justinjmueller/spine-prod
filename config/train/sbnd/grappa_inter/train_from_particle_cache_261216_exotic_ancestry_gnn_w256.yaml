@@ -1,0 +1,16 @@
+__meta__:
+  kind: bundle
+  version: "261216"
+  date: "2026-12-16"
+  description: SBND six-class grappa_inter exotic baseline training from cached particle graphs with 256-wide GNN MLPs
+
+# The exotic baseline (train_from_particle_cache_261204_exotic_ancestry, no
+# mod) with only the GNN changed.
+# Edge, message and aggregation MLPs 256 wide instead of 128 (GNN capacity
+# test); depth, activation and normalization unchanged.
+include: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+
+override:
+  model.modules.grappa.gnn_model.edge_layer.mlp.width: 256
+  model.modules.grappa.gnn_model.node_layer.message_mlp.width: 256
+  model.modules.grappa.gnn_model.node_layer.aggr_mlp.width: 256
