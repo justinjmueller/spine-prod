@@ -41,6 +41,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`train_from_particle_cache_261216_exotic_ancestry_gnn_*`,
   `train_reco_261216_cnn_geoe_gnn_*`); each hybrid run is scored on the
   held-out validation half (`evaluate_reco_261216_cnn_geoe_gnn_*`).
+- Added the SBND interaction GrapPA charge-scale sensitivity pipeline
+  `pipelines/sbnd/grappa_inter_charge_scale_261220.yaml`: caches the exotics
+  validation split a second time with the charge-scale detector variation of
+  `mod_charge_scale_260813` applied ahead of the calibration
+  (`deghosting_261220_exotic_charge_scale`, `calibration_261220_charge_scale`),
+  on the same entries as the nominal cache, then validates every checkpoint of
+  every cache-reading training run on both caches and writes raw logits for
+  each best checkpoint on both held-out halves. Each run is scored with its own
+  trainer through the new train mods `standalone_validation_grappa_inter` and
+  `grappa_inter_logits` / `grappa_inter_orient_logits`, which reproduce the
+  baseline validator and logit writer.
 - Added the SBND interaction GrapPA GENIE validation pipeline
   `pipelines/sbnd/grappa_inter_genie_261205.yaml`: caches every entry of the
   GENIE full-flux and kaon-exclusive samples (no space-point filter, so no

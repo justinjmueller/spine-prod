@@ -1,0 +1,29 @@
+__meta__:
+  kind: fragment
+  version: "261220"
+  date: "2026-12-20"
+  description: SBND simulation collection-charge calibration with the charge-scale detector variation
+
+# calibration_261029 preceded by the charge-scale detector variation of
+# infer/sbnd/modifier/charge_scale/mod_charge_scale_260813.yaml, with its exact
+# values: a point-charge response polynomial in ADC, then multiplicative normal
+# smearing (one draw per point). The modifier applies them to the deghosted
+# charge before segmentation and calibrates downstream; calibration steps run
+# in list order, so placing them ahead of the gain reproduces that here.
+include: model/sbnd/calibration/calibration_261029.yaml
+
+override:
+  stages~:
+    - insert:
+        before: gain
+        value:
+          name: response
+          response_func: 0.9894425*x + 7.6032e-7*x*x - 2.552e-7*x*x*x + 6.74704e-11*x*x*x*x
+    - insert:
+        before: gain
+        value:
+          name: smearing
+          distribution: normal
+          mode: multiplicative
+          mean: 1.0
+          scale: 0.0511

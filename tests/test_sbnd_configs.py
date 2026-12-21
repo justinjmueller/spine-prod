@@ -1277,3 +1277,236 @@ def test_gnn_capacity_family_stages():
         )
 
     assert sorted(stages) == sorted(expected)
+
+
+CHARGE_SCALE_PIPELINE = ROOT / "pipelines/sbnd/grappa_inter_charge_scale_261220.yaml"
+VALIDATION_MOD = "standalone_validation_grappa_inter:261220"
+ANCESTRY_TRAINER = (
+    "train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml"
+)
+
+
+def compose_config(base, mods, job):
+    """Load a trainer with mods applied, as spine-prod composes a stage."""
+    job.mkdir()
+    path = ConfigManager(ROOT).create_composite_config(base, mods, job)
+    config = spine_config.load_config_file(path, download=False)
+    config.pop("__meta__", None)
+    return config
+
+
+def charge_scale_runs():
+    """The pipeline's `runs` collection (literal values, no variables)."""
+    import yaml
+
+    return yaml.safe_load(CHARGE_SCALE_PIPELINE.read_text())["collections"]["runs"]
+
+
+def test_charge_scale_calibration_prepends_the_detector_variation():
+    """The varied calibration is the nominal one preceded by the exact response
+    and smearing of the charge-scale modifier."""
+    nominal = load("model/sbnd/calibration/calibration_261029.yaml")["stages"]
+    varied = load("model/sbnd/calibration/calibration_261220_charge_scale.yaml")["stages"]
+    import yaml
+
+    mod = yaml.safe_load(
+        (CONFIG / "infer/sbnd/modifier/charge_scale/mod_charge_scale_260813.yaml")
+        .read_text()
+    )
+    variation = mod["override"]["model.modules.calibration"]["stages"]
+    assert [stage["name"] for stage in variation] == ["response", "smearing"]
+    assert varied == variation + nominal
+
+
+def test_charge_scale_deghosting_changes_only_the_calibration():
+    nominal = load("cache/sbnd/uresnet_deghost/deghosting_261120_exotic.yaml")
+    varied = load("cache/sbnd/uresnet_deghost/deghosting_261220_exotic_charge_scale.yaml")
+    for config in (nominal, varied):
+        config.pop("__meta__", None)
+    stages = varied["model"]["modules"]["chain"]["stages"]
+    calibration = stages[1]["config"].pop("calibration")
+    assert calibration == load(
+        "model/sbnd/calibration/calibration_261220_charge_scale.yaml"
+    )
+    nominal["model"]["modules"]["chain"]["stages"][1]["config"].pop("calibration")
+    assert varied == nominal
+
+
+def test_validation_mods_reproduce_the_baseline_validator_and_logit_writer(tmp_path):
+    validator = compose_config(ANCESTRY_TRAINER, [VALIDATION_MOD], tmp_path / "val")
+    reference = load("test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml")
+    reference.pop("__meta__", None)
+    assert validator == reference
+
+    writer = compose_config(
+        ANCESTRY_TRAINER,
+        [VALIDATION_MOD, "grappa_inter_orient_logits:261220"],
+        tmp_path / "logits",
+    )
+    reference = load(
+        "test/sbnd/grappa_inter/evaluate_logits_from_particle_cache_261205_exotic.yaml"
+    )
+    reference.pop("__meta__", None)
+    assert writer == reference
+
+
+def test_logit_mods_differ_only_in_the_orientation_products():
+    import yaml
+
+    def keys(name):
+        path = CONFIG / f"train/sbnd/modifier/{name}/mod_{name}_261220.yaml"
+        return yaml.safe_load(path.read_text())["override"]["io.writer"]["keys"]
+
+    orient = keys("grappa_inter_orient_logits")
+    plain = keys("grappa_inter_logits")
+    assert [key for key in orient if "orient" not in key] == plain
+    assert sorted(set(orient) - set(plain)) == [
+        "node_orient_pred",
+        "particle_graph_node_orient_target",
+        "particle_graph_node_orient_valid",
+    ]
+
+
+@pytest.mark.parametrize("run", charge_scale_runs(), ids=lambda run: run["name"])
+def test_charge_scale_runs_validate_and_write_logits_with_their_trainer(run, tmp_path):
+    """Each run's validator is its trainer without training, and its logit
+    writer stores only products its network and cached inputs provide."""
+    trainer = load(run["trainer"])
+    validator = compose_config(run["trainer"], [VALIDATION_MOD], tmp_path / "val")
+    assert validator["model"] == trainer["model"]
+    assert "train" not in validator and "validation" not in validator
+    assert validator["base"]["iterations"] == -1
+    assert "epochs" not in validator["base"]
+    loader = dict(validator["io"]["loader"])
+    reference = dict(trainer["io"]["loader"])
+    reference.pop("sampler")
+    assert loader == reference
+    assert loader["dataset"]["stage"] == "particle_graphs_ancestry"
+
+    writer = compose_config(
+        run["trainer"], [VALIDATION_MOD, run["logits"]], tmp_path / "logits"
+    )
+    heads = trainer["model"]["modules"]["grappa"]["gnn_model"]["node_pred"]
+    assert ("orient" in heads) == run["logits"].startswith("grappa_inter_orient_logits")
+    cached = set(loader["dataset"]["keys"])
+    for key in writer["io"]["writer"]["keys"]:
+        assert key.endswith("_pred") or key in cached, key
+
+
+def test_charge_scale_runs_use_the_trainers_that_trained_them():
+    """Every run directory is a cache-reading training stage of the exotics
+    pipelines, validated with that stage's trainer (the baseline, trained on
+    particle_aggregation, with the ancestry trainer reading the same graphs)."""
+    workspace = "/tmp/sbnd-charge-scale"
+    trainers = {}
+    for name in (
+        "full_chain_261120_exotic",
+        "grappa_inter_augment_exotic_261204",
+        "grappa_inter_cnn_encoder_261214",
+        "grappa_inter_gnn_capacity_261216",
+    ):
+        pipeline = PipelineDefinition.load(
+            ROOT / f"pipelines/sbnd/{name}.yaml", workspace_override=workspace
+        )
+        for stage in pipeline.stages:
+            if stage.get("stage") == "train" and "source" in stage:
+                trainers[stage["run_dir"]] = stage["config"]
+
+    runs = charge_scale_runs()
+    assert len({run["name"] for run in runs}) == len(runs)
+    expected = dict(trainers)
+    expected[f"{workspace}/train/grappa_inter"] = ANCESTRY_TRAINER
+    assert {f"{workspace}/train/{run['dir']}": run["trainer"] for run in runs} == expected
+
+
+def test_charge_scale_cache_mirrors_the_nominal_validation_cache():
+    workspace = "/tmp/sbnd-charge-scale"
+    nominal = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/full_chain_261120_exotic.yaml",
+            workspace_override=workspace,
+        ).stages
+    }
+    pipeline = PipelineDefinition.load(CHARGE_SCALE_PIPELINE, workspace_override=workspace)
+    stages = {stage["name"]: stage for stage in pipeline.stages}
+    genie = next(
+        stage
+        for stage in PipelineDefinition.load(
+            ROOT / "pipelines/sbnd/grappa_inter_genie_261205.yaml",
+            workspace_override=workspace,
+        ).stages
+        if stage["name"] == "cache_genie_full_particle_graphs_ancestry"
+    )
+    nominal_cache = f"{workspace}/cache/validation.spine-cache"
+    varied_cache = f"{workspace}/cache/validation_charge_scale.spine-cache"
+
+    for step in ("deghosting", "segmentation", "fragment_graphs", "particle_graphs_ancestry"):
+        varied = dict(stages[f"cache_validation_charge_scale_{step}"])
+        reference = dict(nominal[f"cache_validation_{step}"])
+        for stage, cache in ((varied, varied_cache), (reference, nominal_cache)):
+            stage.pop("name")
+            stage.pop("depends_on", None)
+            assert stage.pop("cache_repository") == cache
+            if "output" in stage:
+                assert stage.pop("output") == cache
+            if "sources" in stage:
+                assert stage["sources"]["cache"].pop("source") == cache
+            stage.pop("run_dir")
+        if step == "particle_graphs_ancestry":
+            # The exotics pipeline leaves its GrapPA shower/track snapshots to be
+            # set at launch; the cache was built with the ones GENIE pins
+            assert varied.pop("module_weight") == genie["module_weight"]
+            reference.pop("module_weight")
+        if step == "deghosting":
+            assert varied.pop("config") == (
+                "cache/sbnd/uresnet_deghost/deghosting_261220_exotic_charge_scale.yaml"
+            )
+            assert reference.pop("config") == (
+                "cache/sbnd/uresnet_deghost/deghosting_261120_exotic.yaml"
+            )
+        assert varied == reference
+
+
+def test_charge_scale_stages_pair_the_nominal_and_varied_caches():
+    workspace = "/tmp/sbnd-charge-scale"
+    pipeline = PipelineDefinition.load(CHARGE_SCALE_PIPELINE, workspace_override=workspace)
+    stages = {stage["name"]: stage for stage in pipeline.stages}
+    caches = {
+        "exotics": f"{workspace}/cache/validation.spine-cache",
+        "exotics_charge_scale": f"{workspace}/cache/validation_charge_scale.spine-cache",
+    }
+    expected = [f"cache_validation_charge_scale_{step}" for step in (
+        "deghosting", "segmentation", "fragment_graphs", "particle_graphs_ancestry"
+    )]
+    for run in charge_scale_runs():
+        for sample, cache in caches.items():
+            depends = (
+                ["cache_validation_charge_scale_particle_graphs_ancestry"]
+                if sample == "exotics_charge_scale" else None
+            )
+            validate = stages[f"validate_{run['name']}_{sample}"]
+            assert validate["config"] == run["trainer"]
+            assert validate["apply_mods"] == [VALIDATION_MOD]
+            assert validate["stage"] == "validation"
+            assert validate["validation_name"] == sample
+            assert validate["source"] == cache
+            assert validate["entry_fraction_range"] == [0.0, 0.5]
+            assert validate["run_dir"] == f"{workspace}/train/{run['dir']}"
+            assert validate.get("depends_on") == depends
+
+            logits = stages[f"evaluate_logits_{run['name']}_{sample}"]
+            assert logits["config"] == run["trainer"]
+            assert logits["apply_mods"] == [VALIDATION_MOD, run["logits"]]
+            assert logits.get("stage", "inference") == "inference"
+            assert logits["source"] == cache
+            assert logits["entry_fraction_range"] == [0.5, 1.0]
+            assert logits["weight_path"] == (
+                f"{workspace}/train/{run['dir']}/weights/snapshot-best.ckpt"
+            )
+            assert logits["output"] == (
+                f"{workspace}/metrics/grappa_inter_logits/{sample}/{run['name']}.h5"
+            )
+            assert logits.get("depends_on") == depends
+            expected += [validate["name"], logits["name"]]
+    assert sorted(stages) == sorted(expected)

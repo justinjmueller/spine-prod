@@ -1,0 +1,42 @@
+__meta__:
+  kind: mod
+  version: "261220"
+  date: "2026-12-20"
+  description: SBND interaction GrapPA raw node/edge logits with cached targets, written to HDF5 (with orientation head)
+  name: grappa_inter_orient_logits
+  applies_to:
+    - mc
+
+# grappa_inter_logits for networks with the orientation head (the exotic
+# baseline and its variants): the same products plus the orientation logits,
+# target and validity. On the standalone ancestry validator it writes the
+# products of test/sbnd/grappa_inter/evaluate_logits_from_particle_cache_261205_exotic.
+override:
+  # The writer stores per-entry numpy products (model outputs are torch
+  # tensors unless cast)
+  base.unwrap: true
+  model.to_numpy: true
+  io.writer:
+    provider: hdf5
+    # Format 2 stores SPINE data products (the cached EdgeIndexData edge
+    # index); the legacy format 1 default only writes plain arrays
+    format_version: 2
+    file_name:
+    overwrite: true
+    keys:
+      # Graph, as cached
+      - particle_graph_edge_index
+      # Raw model outputs (logits)
+      - node_type_pred
+      - node_primary_pred
+      - node_orient_pred
+      - edge_pred
+      # Cached supervision and validity masks
+      - particle_graph_node_type_target
+      - particle_graph_node_type_valid
+      - particle_graph_node_primary_target
+      - particle_graph_node_primary_valid
+      - particle_graph_node_orient_target
+      - particle_graph_node_orient_valid
+      - particle_graph_edge_target
+      - particle_graph_edge_valid

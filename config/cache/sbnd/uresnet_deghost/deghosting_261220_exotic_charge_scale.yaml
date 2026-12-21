@@ -1,0 +1,21 @@
+__meta__:
+  kind: bundle
+  version: "261220"
+  date: "2026-12-20"
+  description: SBND deghosting cache from the exotics full-chain checkpoint with the charge-scale detector variation
+
+# deghosting_261120_exotic with the charge-scale variation ahead of the
+# calibration (calibration_261220_charge_scale). Deghosting is unchanged; the
+# varied calibrated charge (data_calib) feeds every downstream cache stage, as
+# the variation feeds segmentation onward in the full chain. The smearing is
+# drawn once, when the cache is built (seed 0).
+include: cache/sbnd/uresnet_deghost/deghosting_261120_exotic.yaml
+
+override:
+  model.modules.chain.stages~:
+    - update:
+        name: calibration
+        changes:
+          config:
+            mode: apply
+            calibration: !include "model/sbnd/calibration/calibration_261220_charge_scale.yaml"

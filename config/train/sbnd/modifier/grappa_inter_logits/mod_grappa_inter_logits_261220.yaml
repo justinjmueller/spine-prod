@@ -1,0 +1,40 @@
+__meta__:
+  kind: mod
+  version: "261220"
+  date: "2026-12-20"
+  description: SBND interaction GrapPA raw node/edge logits with cached targets, written to HDF5 (no orientation head)
+  name: grappa_inter_logits
+  applies_to:
+    - mc
+
+# Applied after standalone_validation_grappa_inter: for every entry, stores the
+# GNN's raw outputs (logits, before any softmax or post-processing) next to the
+# cached supervision, for offline confusion matrices, calibration and ROC
+# curves. For networks without the orientation head (the CNN encoder family);
+# networks with it use grappa_inter_orient_logits.
+override:
+  # The writer stores per-entry numpy products (model outputs are torch
+  # tensors unless cast)
+  base.unwrap: true
+  model.to_numpy: true
+  io.writer:
+    provider: hdf5
+    # Format 2 stores SPINE data products (the cached EdgeIndexData edge
+    # index); the legacy format 1 default only writes plain arrays
+    format_version: 2
+    file_name:
+    overwrite: true
+    keys:
+      # Graph, as cached
+      - particle_graph_edge_index
+      # Raw model outputs (logits)
+      - node_type_pred
+      - node_primary_pred
+      - edge_pred
+      # Cached supervision and validity masks
+      - particle_graph_node_type_target
+      - particle_graph_node_type_valid
+      - particle_graph_node_primary_target
+      - particle_graph_node_primary_valid
+      - particle_graph_edge_target
+      - particle_graph_edge_valid

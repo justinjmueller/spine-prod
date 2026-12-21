@@ -1,0 +1,270 @@
+# Charge-scale sensitivity of the SBND exotics interaction GrapPA runs. Launch
+# it with --workspace set to the full_chain_261120_exotic workspace, which
+# holds the training runs (train/grappa_inter*), the exotics caches and the
+# validation entry filter.
+#
+# The exotics validation split is cached a second time with the charge-scale
+# detector variation of infer/sbnd/modifier/charge_scale (mod_charge_scale_260813:
+# a point-charge response polynomial in ADC and 5.11% multiplicative smearing
+# per point) applied to the deghosted charge ahead of the calibration
+# (deghosting_261220_exotic_charge_scale). As in the full chain, the varied
+# charge feeds every downstream stage: segmentation, Graph-SPICE, the GrapPA
+# shower/track particle graphs and their cached features, and the charge every
+# CNN encoder reads. Source list, entry filter, task count, frozen weights and
+# GrapPA shower/track snapshots are those of the nominal (CV) validation cache,
+# so both caches hold the same events in the same order. The smearing is drawn
+# once, when the cache is built.
+#
+# Every run that reads the particle_graphs_ancestry cache is then scored on both
+# caches (the `runs` collection; truth-input runs build their graphs live from
+# LArCV, which this variation does not touch). Each run is validated and
+# evaluated with its own trainer turned into a validator by the
+# standalone_validation_grappa_inter mod; augmentation mods act only in
+# training, so every variant of a trainer shares it. The exotic baseline
+# (trained on particle_aggregation) uses the ancestry trainer, which reads the
+# same graphs, features and targets.
+# - validate_<run>_exotics[_charge_scale]: every checkpoint on the first half
+#   [0.0, 0.5] of each cache (the in-training validation selection), one
+#   inference_log-<iteration>.csv per checkpoint under
+#   <run>/validation/<sample>/. The two suites pair event by event, so the
+#   drift of every objective is their difference at each checkpoint.
+#   Rerunning a stage validates only checkpoints that have no log yet.
+# - evaluate_logits_<run>_exotics[_charge_scale]: the best checkpoint
+#   (snapshot-best.ckpt) on the held-out half [0.5, 1.0] of each cache, writing
+#   raw node and edge logits with the cached targets to
+#   metrics/grappa_inter_logits/<sample>/<run>.h5 (grappa_inter_logits, or
+#   grappa_inter_orient_logits for networks with the orientation head). For the
+#   baseline family the exotics files are the products grappa_inter_genie_261205
+#   writes there.
+#
+# Add a run with one `runs` entry. Select stages explicitly: a validation stage
+# needs its training run to have checkpoints when it is submitted.
+
+workspace: null
+
+variables:
+  exotics_source_list: /lus/eagle/projects/neutrinoGPU/jmueller/spine_train/datasets/v10_14_02/mixed/test/files.txt
+  validation_filter: ${workspace}/filter/validation/accepted.yaml
+  validation_cache: ${workspace}/cache/validation.spine-cache
+  charge_scale_cache_dir: ${workspace}/cache/validation_charge_scale
+  charge_scale_cache: ${workspace}/cache/validation_charge_scale.spine-cache
+  exotics_weights: /lus/eagle/projects/neutrinoGPU/aliciavr/SPINE/exotics-training/Gen2/weights
+  upstream_weight: ${exotics_weights}/transfer_graph_spice/snapshot-92999.ckpt
+  # The GrapPA shower/track snapshots that built the exotics caches
+  grappa_shower_weight: ${exotics_weights}/transfer_grappa_shower/snapshot-143999.ckpt
+  grappa_track_weight: ${exotics_weights}/transfer_grappa_track/snapshot-66149.ckpt
+  validation_mod: "standalone_validation_grappa_inter:261220"
+
+collections:
+  # Training runs read from the particle_graphs_ancestry cache: run directory
+  # under ${workspace}/train, the trainer that defines its network and inputs,
+  # and the logit-writer mod matching its heads
+  runs:
+    - name: baseline
+      dir: grappa_inter
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: node_dropout_p10
+      dir: grappa_inter_node_dropout_p10
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: node_dropout_p50
+      dir: grappa_inter_node_dropout_p50
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: edge_dropout_p10
+      dir: grappa_inter_edge_dropout_p10
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: edge_dropout_p50
+      dir: grappa_inter_edge_dropout_p50
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: ancestor_dropout_p10
+      dir: grappa_inter_ancestor_dropout_p10
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: ancestor_dropout_p50
+      dir: grappa_inter_ancestor_dropout_p50
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261204_exotic_ancestry.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: gnn_mp5_baseline
+      dir: grappa_inter_gnn_mp5_baseline
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261216_exotic_ancestry_gnn_mp5.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: gnn_w256_baseline
+      dir: grappa_inter_gnn_w256_baseline
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261216_exotic_ancestry_gnn_w256.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: cnn_reco
+      dir: grappa_inter_cnn_reco
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_reco_lattice
+      dir: grappa_inter_cnn_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_reco_lattice_ancestor_p10
+      dir: grappa_inter_cnn_reco_lattice_ancestor_p10
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_noe_reco
+      dir: grappa_inter_cnn_noe_reco
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_noe_reco_lattice
+      dir: grappa_inter_cnn_noe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_noe_reco_lattice_ancestor_p10
+      dir: grappa_inter_cnn_noe_reco_lattice_ancestor_p10
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_geoe_reco
+      dir: grappa_inter_cnn_geoe_reco
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_geoe_reco_lattice
+      dir: grappa_inter_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_geoe_reco_lattice_ancestor_p10
+      dir: grappa_inter_cnn_geoe_reco_lattice_ancestor_p10
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: gnn_mp5_cnn_geoe_reco_lattice
+      dir: grappa_inter_gnn_mp5_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_gnn_mp5.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: gnn_w256_cnn_geoe_reco_lattice
+      dir: grappa_inter_gnn_w256_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_gnn_w256.yaml
+      logits: "grappa_inter_logits:261220"
+
+defaults:
+  profile: anl_polaris_capacity
+  time: "06:00:00"
+
+stages:
+  # Materialize varied calibrated deghosted data with the frozen exotics
+  # deghoster, on the entries of the nominal validation cache.
+  - name: cache_validation_charge_scale_deghosting
+    config: cache/sbnd/uresnet_deghost/deghosting_261220_exotic_charge_scale.yaml
+    source_list: ${exotics_source_list}
+    entry_filter: ${validation_filter}
+    run_dir: ${charge_scale_cache_dir}/deghosting
+    output: ${charge_scale_cache}
+    cache_repository: ${charge_scale_cache}
+    cache_stage: deghosting
+    ntasks: 1
+    module_weight:
+      uresnet_deghost: ${upstream_weight}
+
+  # Append segmentation predictions and MPV-only adapted cluster labels.
+  - name: cache_validation_charge_scale_segmentation
+    depends_on: [cache_validation_charge_scale_deghosting]
+    config: cache/sbnd/uresnet_ppn/segmentation_261120_exotic.yaml
+    run_dir: ${charge_scale_cache_dir}/segmentation
+    in_place: true
+    cache_repository: ${charge_scale_cache}
+    cache_stage: segmentation
+    sources:
+      primary:
+        source_list: ${exotics_source_list}
+      cache:
+        source: ${charge_scale_cache}
+    entry_filter: ${validation_filter}
+    ntasks: 1
+    module_weight:
+      uresnet_ppn: ${upstream_weight}
+
+  # Append Graph-SPICE fragments.
+  - name: cache_validation_charge_scale_fragment_graphs
+    depends_on: [cache_validation_charge_scale_segmentation]
+    config: cache/sbnd/graph_spice/fragment_graphs_261120_exotic.yaml
+    run_dir: ${charge_scale_cache_dir}/fragmentation
+    in_place: true
+    cache_repository: ${charge_scale_cache}
+    cache_stage: fragmentation
+    sources:
+      primary:
+        source_list: ${exotics_source_list}
+      cache:
+        source: ${charge_scale_cache}
+    entry_filter: ${validation_filter}
+    ntasks: 1
+    module_weight:
+      graph_spice: ${upstream_weight}
+
+  # Append the six-class particle graphs with membership, shapes and ancestors.
+  - name: cache_validation_charge_scale_particle_graphs_ancestry
+    depends_on: [cache_validation_charge_scale_fragment_graphs]
+    config: cache/sbnd/grappa_shower_track/particle_graphs_261203_exotic.yaml
+    run_dir: ${charge_scale_cache_dir}/particle_graphs_ancestry
+    in_place: true
+    cache_repository: ${charge_scale_cache}
+    cache_stage: particle_graphs_ancestry
+    sources:
+      primary:
+        source_list: ${exotics_source_list}
+      cache:
+        source: ${charge_scale_cache}
+    entry_filter: ${validation_filter}
+    ntasks: 1
+    module_weight:
+      grappa_shower: ${grappa_shower_weight}
+      grappa_track: ${grappa_track_weight}
+
+  # Validate every checkpoint of each run on the first half of each cache.
+  - name: validate_${run.name}_exotics
+    for_each:
+      collection: runs
+      as: run
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}"]
+    stage: validation
+    validation_name: exotics
+    source: ${validation_cache}
+    entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/${run.dir}
+
+  - name: validate_${run.name}_exotics_charge_scale
+    for_each:
+      collection: runs
+      as: run
+    depends_on: [cache_validation_charge_scale_particle_graphs_ancestry]
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}"]
+    stage: validation
+    validation_name: exotics_charge_scale
+    source: ${charge_scale_cache}
+    entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/${run.dir}
+
+  # Raw GNN logits and cached targets for each run's best checkpoint.
+  - name: evaluate_logits_${run.name}_exotics
+    for_each:
+      collection: runs
+      as: run
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}", "${run.logits}"]
+    time: "02:00:00"
+    source: ${validation_cache}
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+    output: ${workspace}/metrics/grappa_inter_logits/exotics/${run.name}.h5
+    run_dir: ${workspace}/metrics/grappa_inter_logits/exotics/${run.name}
+
+  - name: evaluate_logits_${run.name}_exotics_charge_scale
+    for_each:
+      collection: runs
+      as: run
+    depends_on: [cache_validation_charge_scale_particle_graphs_ancestry]
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}", "${run.logits}"]
+    time: "02:00:00"
+    source: ${charge_scale_cache}
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+    output: ${workspace}/metrics/grappa_inter_logits/exotics_charge_scale/${run.name}.h5
+    run_dir: ${workspace}/metrics/grappa_inter_logits/exotics_charge_scale/${run.name}

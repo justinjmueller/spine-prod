@@ -770,6 +770,42 @@ Each is trained on two inputs, from scratch:
 Launch it with `--workspace` set to the `full_chain_261120_exotic` workspace,
 e.g. `--select-stage train_grappa_inter_gnn_mp5_baseline`.
 
+### SBND interaction GrapPA charge-scale sensitivity (`261220`)
+
+`pipelines/sbnd/grappa_inter_charge_scale_261220.yaml` measures how every
+exotics interaction GrapPA run responds to the calorimetric detector variation
+of `config/infer/sbnd/modifier/charge_scale` (`mod_charge_scale_260813`: a
+point-charge response polynomial in ADC and 5.11% multiplicative smearing per
+point). Launch it with `--workspace` set to the `full_chain_261120_exotic`
+workspace.
+
+1. `cache_validation_charge_scale_*` caches the exotics validation split again
+   into `cache/validation_charge_scale.spine-cache`, with the variation ahead of
+   the calibration in the deghosting stage
+   (`deghosting_261220_exotic_charge_scale`). As in the full chain, the varied
+   charge feeds segmentation, Graph-SPICE, the GrapPA shower/track particle
+   graphs, their cached features and the CNN encoders' charge input. Source
+   list, entry filter, task count, weights and GrapPA shower/track snapshots
+   match the nominal validation cache, so both hold the same events in the same
+   order; the smearing is drawn once, at cache time.
+2. `validate_<run>_exotics` and `validate_<run>_exotics_charge_scale` validate
+   every checkpoint on the first half of each cache (logs under
+   `<run>/validation/<sample>/`). The two suites pair event by event, so the
+   drift of each objective is their difference at each checkpoint.
+3. `evaluate_logits_<run>_exotics[_charge_scale]` write raw node and edge logits
+   with the cached targets for the best checkpoint on each held-out half, to
+   `metrics/grappa_inter_logits/<sample>/<run>.h5`.
+
+The `runs` collection lists every run that reads the `particle_graphs_ancestry`
+cache (baseline and dropout family, CNN, node-only and hybrid reco runs, GNN
+capacity runs); truth-input runs build their graphs live and are not affected
+by the variation. Each run is scored with its own trainer through two train
+mods: `standalone_validation_grappa_inter:261220` removes training, and
+`grappa_inter_logits:261220` (or `grappa_inter_orient_logits:261220` for
+networks with the orientation head) adds the HDF5 logit writer. The exotic
+baseline, trained on `particle_aggregation`, uses the ancestry trainer. Add a
+run with one `runs` entry.
+
 ### SBND interaction GrapPA GENIE validation (`261205`)
 
 `sbnd/grappa_inter_genie_261205.yaml` validates the exotics interaction GrapPA

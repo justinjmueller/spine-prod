@@ -1,0 +1,24 @@
+__meta__:
+  kind: mod
+  version: "261220"
+  date: "2026-12-20"
+  description: SBND interaction GrapPA trainer turned into a standalone validator
+  name: standalone_validation_grappa_inter
+  applies_to:
+    - mc
+
+# Applied to any interaction GrapPA trainer, keeps its model and inputs and
+# removes training, for spine-prod standalone validation (stage: validation)
+# and evaluation: one sequential pass over the selected entries per
+# checkpoint, with the loss, accuracy and count of every objective logged to
+# CSV. On train_from_particle_cache_261204_exotic_ancestry it reproduces
+# test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic. Augmentation
+# mods act only in training, so a run's trainer validates it without them.
+override:
+  base.iterations: -1
+
+remove:
+  - base.epochs
+  - io.loader.sampler
+  - train
+  - validation
