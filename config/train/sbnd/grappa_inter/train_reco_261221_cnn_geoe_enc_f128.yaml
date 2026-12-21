@@ -1,0 +1,16 @@
+__meta__:
+  kind: bundle
+  version: "261221"
+  date: "2026-12-21"
+  description: SBND six-class grappa_inter hybrid (CNN node encoder, geometric edge features) training from cached exotics particle graphs with a 128-feature CNN node embedding
+
+# The reco hybrid trainer (train_reco_261214_cnn_geoe) with only the CNN node
+# encoder changed (CNN capacity test); augmentations come only from mods.
+# The encoder's output projection gives 128 features per particle instead of
+# 64, and the GNN's node input widens to match; the convolutional trunk is
+# unchanged.
+include: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+
+override:
+  model.modules.grappa.node_encoder.feature_size: 128
+  model.modules.grappa.gnn_model.node_feats: 128

@@ -1,0 +1,16 @@
+__meta__:
+  kind: bundle
+  version: "261221"
+  date: "2026-12-21"
+  description: SBND six-class grappa_inter hybrid (CNN node encoder, geometric edge features) training from cached exotics particle graphs with a depth-6 CNN node encoder
+
+# The reco hybrid trainer (train_reco_261214_cnn_geoe) with only the CNN node
+# encoder changed (CNN capacity test); augmentations come only from mods.
+# Six levels (five stride-2 downsamplings) instead of five, for a receptive
+# field closer to the longest particles; the extra level is the coarsest, at
+# 6 x 32 = 192 filters. The lattice-phase mod resolves its period (auto) to the
+# total stride, now 2**5 = 32.
+include: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+
+override:
+  model.modules.grappa.node_encoder.depth: 6

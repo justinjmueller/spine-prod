@@ -1,0 +1,13 @@
+__meta__:
+  kind: bundle
+  version: "261221"
+  date: "2026-12-21"
+  description: SBND six-class grappa_inter hybrid (CNN node encoder, geometric edge features) training from cached exotics particle graphs with three residual blocks per CNN encoder level
+
+# The reco hybrid trainer (train_reco_261214_cnn_geoe) with only the CNN node
+# encoder changed (CNN capacity test); augmentations come only from mods.
+# Three residual blocks per level instead of two; width and depth unchanged.
+include: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+
+override:
+  model.modules.grappa.node_encoder.reps: 3

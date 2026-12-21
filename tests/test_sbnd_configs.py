@@ -1404,6 +1404,7 @@ def test_charge_scale_runs_use_the_trainers_that_trained_them():
         "grappa_inter_augment_exotic_261204",
         "grappa_inter_cnn_encoder_261214",
         "grappa_inter_gnn_capacity_261216",
+        "grappa_inter_cnn_capacity_261221",
     ):
         pipeline = PipelineDefinition.load(
             ROOT / f"pipelines/sbnd/{name}.yaml", workspace_override=workspace
@@ -1509,4 +1510,55 @@ def test_charge_scale_stages_pair_the_nominal_and_varied_caches():
             )
             assert logits.get("depends_on") == depends
             expected += [validate["name"], logits["name"]]
+    assert sorted(stages) == sorted(expected)
+
+
+CNN_OPTIONS = {
+    "enc_f128": {"node_encoder": {"feature_size": 128}, "gnn_model": {"node_feats": 128}},
+    "enc_d6": {"node_encoder": {"depth": 6}},
+    "enc_w48": {"node_encoder": {"filters": 48}},
+    "enc_r3": {"node_encoder": {"reps": 3}},
+}
+
+
+@pytest.mark.parametrize("option", CNN_OPTIONS)
+def test_cnn_capacity_trainers_change_only_the_node_encoder(option):
+    """Each option is the reco hybrid trainer with one encoder setting changed."""
+    base = load(GEOE_TRAINERS["reco"])
+    larger = load(f"train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_{option}.yaml")
+    base.pop("__meta__", None)
+    larger.pop("__meta__", None)
+    grappa = larger["model"]["modules"]["grappa"]
+    reference = base["model"]["modules"]["grappa"]
+    for block, changes in CNN_OPTIONS[option].items():
+        for key, value in changes.items():
+            assert grappa[block][key] == value != reference[block][key]
+            grappa[block][key] = reference[block][key]
+    assert larger == base
+
+
+def test_cnn_capacity_family_stages():
+    workspace = "/tmp/sbnd-cnn-capacity"
+    pipeline = PipelineDefinition.load(
+        ROOT / "pipelines/sbnd/grappa_inter_cnn_capacity_261221.yaml",
+        workspace_override=workspace,
+    )
+    stages = {stage["name"]: stage for stage in pipeline.stages}
+    expected = []
+    for option in CNN_OPTIONS:
+        name = f"train_grappa_inter_{option}_cnn_geoe_reco_lattice"
+        expected.append(name)
+        train = stages[name]
+        assert train["config"] == (
+            f"train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_{option}.yaml"
+        )
+        assert train["stage"] == "train"
+        assert train["apply_mods"] == [NOE_LATTICE_MOD]
+        assert train["expandable_segments"] is True
+        assert "set" not in train and "warm_start" not in train
+        assert train["source"] == f"{workspace}/cache/train.spine-cache"
+        assert train["val_source"] == f"{workspace}/cache/validation.spine-cache"
+        assert train["val_entry_fraction_range"] == [0.0, 0.5]
+        assert train["run_dir"] == f"{workspace}/train/{name[len('train_'):]}"
+        assert train["profile"] == "anl_polaris_capacity_full"
     assert sorted(stages) == sorted(expected)

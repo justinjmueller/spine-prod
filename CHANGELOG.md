@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`train_from_particle_cache_261216_exotic_ancestry_gnn_*`,
   `train_reco_261216_cnn_geoe_gnn_*`); each hybrid run is scored on the
   held-out validation half (`evaluate_reco_261216_cnn_geoe_gnn_*`).
+- Added the SBND interaction GrapPA CNN encoder capacity family
+  `pipelines/sbnd/grappa_inter_cnn_capacity_261221.yaml`: the reco hybrid with
+  lattice phase retrained from scratch with one larger CNN node-encoder
+  setting each, 128 output features (`enc_f128`), depth 6 (`enc_d6`), 48
+  initial filters (`enc_w48`) or three residual blocks per level (`enc_r3`)
+  (`train_reco_261221_cnn_geoe_enc_*`). The charge-scale sensitivity pipeline
+  validates and scores the four runs.
 - Added the SBND interaction GrapPA charge-scale sensitivity pipeline
   `pipelines/sbnd/grappa_inter_charge_scale_261220.yaml`: caches the exotics
   validation split a second time with the charge-scale detector variation of

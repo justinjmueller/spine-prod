@@ -140,6 +140,22 @@ collections:
       dir: grappa_inter_gnn_w256_cnn_geoe_reco_lattice
       trainer: train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_gnn_w256.yaml
       logits: "grappa_inter_logits:261220"
+    - name: enc_f128_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_f128_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_f128.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: enc_d6_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_d6_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_d6.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: enc_w48_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_w48_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_w48.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: enc_r3_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_r3_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_r3.yaml
+      logits: "grappa_inter_logits:261220"
 
 defaults:
   profile: anl_polaris_capacity

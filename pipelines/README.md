@@ -770,6 +770,25 @@ Each is trained on two inputs, from scratch:
 Launch it with `--workspace` set to the `full_chain_261120_exotic` workspace,
 e.g. `--select-stage train_grappa_inter_gnn_mp5_baseline`.
 
+### SBND interaction GrapPA CNN encoder capacity family (`261221`)
+
+`pipelines/sbnd/grappa_inter_cnn_capacity_261221.yaml` trains the reco hybrid
+with lattice phase (`train_grappa_inter_cnn_geoe_reco_lattice`: CNN node
+encoder, cached geometric edge features, default GNN) with a larger CNN node
+encoder. Each option changes one setting of `encoder_cnn_261214`:
+
+| Option | Change |
+|---|---|
+| `enc_f128` | 128 output features instead of 64 (GNN node input widens to match) |
+| `enc_d6` | depth 6 instead of 5 (lattice period `auto` follows the stride, 32) |
+| `enc_w48` | 48 initial filters instead of 32 |
+| `enc_r3` | three residual blocks per level instead of two |
+
+Each `train_grappa_inter_<option>_cnn_geoe_reco_lattice` stage uses
+`train_reco_261221_cnn_geoe_<option>` with the node-only lattice mod and
+expandable allocator segments, from scratch. The runs are scored by the
+charge-scale sensitivity pipeline below, whose `runs` collection lists them.
+
 ### SBND interaction GrapPA charge-scale sensitivity (`261220`)
 
 `pipelines/sbnd/grappa_inter_charge_scale_261220.yaml` measures how every
@@ -798,7 +817,7 @@ workspace.
 
 The `runs` collection lists every run that reads the `particle_graphs_ancestry`
 cache (baseline and dropout family, CNN, node-only and hybrid reco runs, GNN
-capacity runs); truth-input runs build their graphs live and are not affected
+and CNN capacity runs); truth-input runs build their graphs live and are not affected
 by the variation. Each run is scored with its own trainer through two train
 mods: `standalone_validation_grappa_inter:261220` removes training, and
 `grappa_inter_logits:261220` (or `grappa_inter_orient_logits:261220` for

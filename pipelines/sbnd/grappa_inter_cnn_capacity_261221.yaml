@@ -1,0 +1,58 @@
+# GrapPA-Inter CNN encoder capacity family for the SBND exotics: the reco
+# hybrid with lattice phase (CNN node encoder, cached geometric edge
+# features, train_grappa_inter_cnn_geoe_reco_lattice in
+# grappa_inter_cnn_encoder_261214) with a larger CNN node encoder. Launch it
+# with --workspace set to the full_chain_261120_exotic workspace once that
+# pipeline has cached the particle_graphs_ancestry stage of both splits.
+#
+# The hybrid's node-type head is the one the CNN carries, and it is limited
+# by generalization (training below validation) rather than by fit, so every
+# option keeps the node-only lattice mod. Each option changes one encoder
+# setting of encoder_cnn_261214 (32 filters widening linearly per level,
+# depth 5, two residual blocks per level, 64 output features):
+#   enc_f128  128 output features (the GNN node input widens to match)
+#   enc_d6    depth 6 (lattice period auto follows the total stride, 32)
+#   enc_w48   48 initial filters
+#   enc_r3    three residual blocks per level
+# The GNN stays at its default (three message-passing rounds, 128 wide).
+# Every run trains from scratch, so the pipeline rejects --warm-start. Runs
+# are scored by grappa_inter_charge_scale_261220, which validates every
+# checkpoint and writes best-checkpoint logits on the nominal and the
+# charge-scale validation caches. Select runs with --select-stage, e.g.
+# train_grappa_inter_enc_w48_cnn_geoe_reco_lattice.
+
+workspace: null
+
+variables:
+  train_cache: ${workspace}/cache/train.spine-cache
+  validation_cache: ${workspace}/cache/validation.spine-cache
+
+collections:
+  # Stage, run-directory and config suffix of each encoder option
+  options:
+    - name: enc_f128
+    - name: enc_d6
+    - name: enc_w48
+    - name: enc_r3
+
+defaults:
+  profile: anl_polaris_capacity_full
+  time: "72:00:00"
+
+stages:
+  # Reco hybrid with lattice phase and the larger CNN node encoder. Expandable
+  # allocator segments guard the larger encoders against the caching
+  # allocator fragmentation seen with the edge CNN (numerics are unchanged).
+  - name: train_grappa_inter_${o.name}_cnn_geoe_reco_lattice
+    for_each:
+      collection: options
+      as: o
+    config: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_${o.name}.yaml
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter_noe:261214"]
+    expandable_segments: true
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_${o.name}_cnn_geoe_reco_lattice
+    tensorboard: true
