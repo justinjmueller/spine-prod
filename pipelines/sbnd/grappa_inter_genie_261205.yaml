@@ -32,6 +32,15 @@
 #   standard full-chain evaluation and spine-report (as full_chain_261120_exotic)
 #   with the run's interaction GrapPA, under metrics/full_chain_<sample>/<run>/.
 #
+# The runs collection holds the baseline network (the exotic baseline and its
+# dropout family), scored with the fixed validator and logit writer above. The
+# model_runs collection holds the runs with other networks (CNN node encoders,
+# geometric edge twins, GNN and CNN capacity options): each is validated and
+# writes GENIE logits with its own trainer and two train mods (training removed;
+# HDF5 logit writer added), exactly as grappa_inter_charge_scale_261220 scores
+# them, which also writes their exotics logits. They have no full-chain stages:
+# the full-chain export builds the baseline interaction GrapPA.
+#
 # Select stages explicitly: a validation stage needs its training run to have
 # checkpoints when it is submitted.
 
@@ -46,6 +55,8 @@ variables:
   grappa_track_weight: ${exotics_weights}/transfer_grappa_track/snapshot-66149.ckpt
   validator: test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml
   logit_writer: test/sbnd/grappa_inter/evaluate_logits_from_particle_cache_261205_exotic.yaml
+  # Train mod that turns a trainer into a standalone validator (model_runs)
+  validation_mod: "standalone_validation_grappa_inter:261220"
   # Merged LArCV source lists: exotics validation split and the GENIE samples
   exotics_source_list: ${datasets}/mixed/test/files.txt
   genie_full_source_list: ${datasets}/genie-full/files.txt
@@ -81,6 +92,78 @@ collections:
       dir: grappa_inter_ancestor_dropout_p10
     - name: ancestor_dropout_p50
       dir: grappa_inter_ancestor_dropout_p50
+
+  # Runs with other networks, scored with their own trainer (the same entries
+  # as the runs collection of grappa_inter_charge_scale_261220)
+  model_runs:
+    - name: gnn_mp5_baseline
+      dir: grappa_inter_gnn_mp5_baseline
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261216_exotic_ancestry_gnn_mp5.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: gnn_w256_baseline
+      dir: grappa_inter_gnn_w256_baseline
+      trainer: train/sbnd/grappa_inter/train_from_particle_cache_261216_exotic_ancestry_gnn_w256.yaml
+      logits: "grappa_inter_orient_logits:261220"
+    - name: cnn_reco
+      dir: grappa_inter_cnn_reco
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_reco_lattice
+      dir: grappa_inter_cnn_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_reco_lattice_ancestor_p10
+      dir: grappa_inter_cnn_reco_lattice_ancestor_p10
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_noe_reco
+      dir: grappa_inter_cnn_noe_reco
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_noe_reco_lattice
+      dir: grappa_inter_cnn_noe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_noe_reco_lattice_ancestor_p10
+      dir: grappa_inter_cnn_noe_reco_lattice_ancestor_p10
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_noe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_geoe_reco
+      dir: grappa_inter_cnn_geoe_reco
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_geoe_reco_lattice
+      dir: grappa_inter_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: cnn_geoe_reco_lattice_ancestor_p10
+      dir: grappa_inter_cnn_geoe_reco_lattice_ancestor_p10
+      trainer: train/sbnd/grappa_inter/train_reco_261214_cnn_geoe.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: gnn_mp5_cnn_geoe_reco_lattice
+      dir: grappa_inter_gnn_mp5_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_gnn_mp5.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: gnn_w256_cnn_geoe_reco_lattice
+      dir: grappa_inter_gnn_w256_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_gnn_w256.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: enc_f128_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_f128_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_f128.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: enc_d6_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_d6_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_d6.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: enc_w48_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_w48_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_w48.yaml
+      logits: "grappa_inter_logits:261220"
+    - name: enc_r3_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_r3_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_r3.yaml
+      logits: "grappa_inter_logits:261220"
 
 defaults:
   profile: anl_polaris_capacity
@@ -233,6 +316,62 @@ stages:
       as: run
     depends_on: [cache_genie_kaon_particle_graphs_ancestry]
     config: ${logit_writer}
+    time: "02:00:00"
+    source: ${workspace}/cache/genie_kaon.spine-cache
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+    output: ${workspace}/metrics/grappa_inter_logits/genie_kaon/${run.name}.h5
+    run_dir: ${workspace}/metrics/grappa_inter_logits/genie_kaon/${run.name}
+
+  # Runs with other networks: validation of every checkpoint and best-checkpoint
+  # logits on each GENIE sample, with the run's own trainer.
+  - name: validate_${run.name}_genie_full
+    for_each:
+      collection: model_runs
+      as: run
+    depends_on: [cache_genie_full_particle_graphs_ancestry]
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}"]
+    stage: validation
+    validation_name: genie_full
+    source: ${workspace}/cache/genie_full.spine-cache
+    entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/${run.dir}
+
+  - name: validate_${run.name}_genie_kaon
+    for_each:
+      collection: model_runs
+      as: run
+    depends_on: [cache_genie_kaon_particle_graphs_ancestry]
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}"]
+    stage: validation
+    validation_name: genie_kaon
+    source: ${workspace}/cache/genie_kaon.spine-cache
+    entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/${run.dir}
+
+  - name: evaluate_logits_${run.name}_genie_full
+    for_each:
+      collection: model_runs
+      as: run
+    depends_on: [cache_genie_full_particle_graphs_ancestry]
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}", "${run.logits}"]
+    time: "02:00:00"
+    source: ${workspace}/cache/genie_full.spine-cache
+    entry_fraction_range: [0.5, 1.0]
+    weight_path: ${workspace}/train/${run.dir}/weights/snapshot-best.ckpt
+    output: ${workspace}/metrics/grappa_inter_logits/genie_full/${run.name}.h5
+    run_dir: ${workspace}/metrics/grappa_inter_logits/genie_full/${run.name}
+
+  - name: evaluate_logits_${run.name}_genie_kaon
+    for_each:
+      collection: model_runs
+      as: run
+    depends_on: [cache_genie_kaon_particle_graphs_ancestry]
+    config: ${run.trainer}
+    apply_mods: ["${validation_mod}", "${run.logits}"]
     time: "02:00:00"
     source: ${workspace}/cache/genie_kaon.spine-cache
     entry_fraction_range: [0.5, 1.0]

@@ -1004,7 +1004,12 @@ def test_genie_validation_mirrors_the_in_training_validation():
         ).stages
     }
     validator = "test/sbnd/grappa_inter/validate_from_particle_cache_261205_exotic.yaml"
-    validations = [stage for stage in genie if stage.get("stage") == "validation"]
+    # The baseline-network runs (model_runs are tested with their trainers)
+    validations = [
+        stage
+        for stage in genie
+        if stage.get("stage") == "validation" and "apply_mods" not in stage
+    ]
     run_dirs = {stage["run_dir"] for stage in augment.values()} | {
         "/tmp/sbnd-genie/train/grappa_inter"
     }
@@ -1562,3 +1567,71 @@ def test_cnn_capacity_family_stages():
         assert train["run_dir"] == f"{workspace}/train/{name[len('train_'):]}"
         assert train["profile"] == "anl_polaris_capacity_full"
     assert sorted(stages) == sorted(expected)
+
+
+GENIE_PIPELINE = ROOT / "pipelines/sbnd/grappa_inter_genie_261205.yaml"
+
+
+def genie_collections():
+    import yaml
+
+    return yaml.safe_load(GENIE_PIPELINE.read_text())["collections"]
+
+
+def test_genie_model_runs_are_the_charge_scale_runs_beyond_the_baseline_network():
+    """GENIE scores every run the charge-scale pipeline scores: the baseline
+    network through `runs`, every other network through `model_runs`."""
+    collections = genie_collections()
+    baseline = {run["name"]: run["dir"] for run in collections["runs"]}
+    charge_scale = {run["name"]: run for run in charge_scale_runs()}
+    assert set(baseline) <= set(charge_scale)
+    for name, run_dir in baseline.items():
+        assert charge_scale[name]["dir"] == run_dir
+    assert collections["model_runs"] == [
+        run for run in charge_scale_runs() if run["name"] not in baseline
+    ]
+
+
+def test_genie_model_runs_validate_and_write_logits_with_their_trainer():
+    workspace = "/tmp/sbnd-genie"
+    stages = {
+        stage["name"]: stage
+        for stage in PipelineDefinition.load(
+            GENIE_PIPELINE, workspace_override=workspace
+        ).stages
+    }
+    model_runs = genie_collections()["model_runs"]
+    assert len(model_runs) == 17
+    for run in model_runs:
+        # No exotics logits (the charge-scale pipeline writes them) and no
+        # full chain (its export builds the baseline interaction GrapPA)
+        assert f"evaluate_logits_{run['name']}_exotics" not in stages
+        assert not [name for name in stages if name.startswith(
+            (f"export_full_chain_{run['name']}", f"evaluate_full_chain_{run['name']}_")
+        )]
+        for sample in ("genie_full", "genie_kaon"):
+            cache = f"{workspace}/cache/{sample}.spine-cache"
+            depends = [f"cache_{sample}_particle_graphs_ancestry"]
+            validate = stages[f"validate_{run['name']}_{sample}"]
+            assert validate["config"] == run["trainer"]
+            assert validate["apply_mods"] == [VALIDATION_MOD]
+            assert validate["stage"] == "validation"
+            assert validate["validation_name"] == sample
+            assert validate["source"] == cache
+            assert validate["entry_fraction_range"] == [0.0, 0.5]
+            assert validate["run_dir"] == f"{workspace}/train/{run['dir']}"
+            assert validate["depends_on"] == depends
+
+            logits = stages[f"evaluate_logits_{run['name']}_{sample}"]
+            assert logits["config"] == run["trainer"]
+            assert logits["apply_mods"] == [VALIDATION_MOD, run["logits"]]
+            assert logits["source"] == cache
+            assert logits["entry_fraction_range"] == [0.5, 1.0]
+            assert logits["weight_path"] == (
+                f"{workspace}/train/{run['dir']}/weights/snapshot-best.ckpt"
+            )
+            out = f"{workspace}/metrics/grappa_inter_logits/{sample}/{run['name']}"
+            assert logits["output"] == f"{out}.h5"
+            assert logits["run_dir"] == out
+            assert logits["depends_on"] == depends
+            assert logits["profile"] == "anl_polaris_capacity"

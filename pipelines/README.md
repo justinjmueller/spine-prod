@@ -845,7 +845,7 @@ half of each cache, the same selection the in-training validation uses.
 | Step | Stages |
 | --- | --- |
 | Cache a sample | `cache_<sample>_{deghosting,segmentation,fragment_graphs,particle_graphs_ancestry}` |
-| Validate one run | `validate_<run>_<sample>`, run in `baseline`, `{node,edge,ancestor}_dropout_{p10,p50}` |
+| Validate one run | `validate_<run>_<sample>`, run in `baseline`, `{node,edge,ancestor}_dropout_{p10,p50}` or any `model_runs` entry |
 
 ```bash
 # Cache both samples (the stages chain through their dependencies)
@@ -857,6 +857,22 @@ half of each cache, the same selection the in-training validation uses.
 ./spine-prod/submit.py --pipeline spine-prod/pipelines/sbnd/grappa_inter_genie_261205.yaml \
   --workspace $WS --select-stage validate_baseline_genie_full validate_baseline_genie_kaon \
   validate_ancestor_dropout_p10_genie_full validate_ancestor_dropout_p10_genie_kaon
+```
+
+The `runs` collection holds the baseline network (exotic baseline and dropout
+family), scored with the fixed validator and logit writer. The `model_runs`
+collection holds every other network of the charge-scale sensitivity pipeline
+(CNN, node-only and hybrid encoders, GNN and CNN capacity options). Each gets
+`validate_<run>_genie_{full,kaon}` and `evaluate_logits_<run>_genie_{full,kaon}`,
+scored with its own trainer and the `standalone_validation_grappa_inter` and
+`grappa_inter[_orient]_logits` train mods as in that pipeline, which also writes
+their exotics logits. They have no full-chain stages, since the full-chain
+export builds the baseline interaction GrapPA.
+
+```bash
+./spine-prod/submit.py --pipeline spine-prod/pipelines/sbnd/grappa_inter_genie_261205.yaml \
+  --workspace $WS --select-stage \
+  evaluate_logits_{cnn_geoe_reco_lattice,gnn_mp5_cnn_geoe_reco_lattice}_genie_{full,kaon}
 ```
 
 Each checkpoint gets one `inference_log-<iteration>.csv` under

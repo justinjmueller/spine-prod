@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`train_from_particle_cache_261216_exotic_ancestry_gnn_*`,
   `train_reco_261216_cnn_geoe_gnn_*`); each hybrid run is scored on the
   held-out validation half (`evaluate_reco_261216_cnn_geoe_gnn_*`).
+- Extended the SBND interaction GrapPA GENIE validation
+  (`grappa_inter_genie_261205`) to the runs with other networks: a
+  `model_runs` collection (the 17 CNN-encoder, hybrid, GNN and CNN capacity
+  runs of the charge-scale sensitivity pipeline) with per-checkpoint validation
+  and best-checkpoint logits on `genie_full` and `genie_kaon`, each run scored
+  with its own trainer and the standalone-validation and logit-writer mods. The
+  baseline-network stages are unchanged.
 - Added the SBND interaction GrapPA CNN encoder capacity family
   `pipelines/sbnd/grappa_inter_cnn_capacity_261221.yaml`: the reco hybrid with
   lattice phase retrained from scratch with one larger CNN node-encoder
