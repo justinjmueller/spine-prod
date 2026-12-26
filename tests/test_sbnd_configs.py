@@ -1566,7 +1566,44 @@ def test_cnn_capacity_family_stages():
         assert train["val_entry_fraction_range"] == [0.0, 0.5]
         assert train["run_dir"] == f"{workspace}/train/{name[len('train_'):]}"
         assert train["profile"] == "anl_polaris_capacity_full"
+    combined = "train_grappa_inter_enc_d6_gnn_mp5_cnn_geoe_reco_lattice"
+    train = stages[combined]
+    assert train["config"] == (
+        "train/sbnd/grappa_inter/train_reco_261226_cnn_geoe_enc_d6_gnn_mp5.yaml"
+    )
+    assert train["stage"] == "train"
+    assert train["apply_mods"] == [NOE_LATTICE_MOD]
+    assert train["expandable_segments"] is True
+    assert "set" not in train and "warm_start" not in train
+    assert train["source"] == f"{workspace}/cache/train.spine-cache"
+    assert train["val_source"] == f"{workspace}/cache/validation.spine-cache"
+    assert train["val_entry_fraction_range"] == [0.0, 0.5]
+    assert train["run_dir"] == f"{workspace}/train/{combined[len('train_'):]}"
+    assert train["profile"] == "anl_polaris_capacity_full"
+    expected.append(combined)
     assert sorted(stages) == sorted(expected)
+
+
+def test_depth6_mp5_trainer_combines_the_two_capacity_changes():
+    """The combined trainer is the depth-6 trainer with five message-passing
+    rounds, and equally the five-round trainer with the depth-6 encoder."""
+    combined = load(
+        "train/sbnd/grappa_inter/train_reco_261226_cnn_geoe_enc_d6_gnn_mp5.yaml"
+    )
+    combined.pop("__meta__", None)
+    for path, block, key, value in (
+        ("train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_d6.yaml",
+         "gnn_model", "num_mp", 5),
+        ("train/sbnd/grappa_inter/train_reco_261216_cnn_geoe_gnn_mp5.yaml",
+         "node_encoder", "depth", 6),
+    ):
+        single = load(path)
+        single.pop("__meta__", None)
+        grappa = single["model"]["modules"]["grappa"]
+        # num_mp is unset (the GNN default, three rounds) in the depth-6 trainer
+        assert grappa[block].get(key) != value
+        grappa[block][key] = value
+        assert combined == single
 
 
 GENIE_PIPELINE = ROOT / "pipelines/sbnd/grappa_inter_genie_261205.yaml"
@@ -1601,7 +1638,7 @@ def test_genie_model_runs_validate_and_write_logits_with_their_trainer():
         ).stages
     }
     model_runs = genie_collections()["model_runs"]
-    assert len(model_runs) == 17
+    assert len(model_runs) == 18
     for run in model_runs:
         # No exotics logits (the charge-scale pipeline writes them) and no
         # full chain (its export builds the baseline interaction GrapPA)

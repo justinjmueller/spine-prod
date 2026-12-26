@@ -786,8 +786,12 @@ encoder. Each option changes one setting of `encoder_cnn_261214`:
 
 Each `train_grappa_inter_<option>_cnn_geoe_reco_lattice` stage uses
 `train_reco_261221_cnn_geoe_<option>` with the node-only lattice mod and
-expandable allocator segments, from scratch. The runs are scored by the
-charge-scale sensitivity pipeline below, whose `runs` collection lists them.
+expandable allocator segments, from scratch. A further stage,
+`train_grappa_inter_enc_d6_gnn_mp5_cnn_geoe_reco_lattice`
+(`train_reco_261226_cnn_geoe_enc_d6_gnn_mp5`), combines the depth-6 encoder
+with the five message-passing rounds of `gnn_mp5`, the two changes that each
+improved on the hybrid. The runs are scored by the charge-scale sensitivity
+pipeline below, whose `runs` collection lists them, and on the GENIE samples.
 
 ### SBND interaction GrapPA charge-scale sensitivity (`261220`)
 

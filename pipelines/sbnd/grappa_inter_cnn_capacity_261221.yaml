@@ -14,7 +14,10 @@
 #   enc_d6    depth 6 (lattice period auto follows the total stride, 32)
 #   enc_w48   48 initial filters
 #   enc_r3    three residual blocks per level
-# The GNN stays at its default (three message-passing rounds, 128 wide).
+# The GNN stays at its default (three message-passing rounds, 128 wide),
+# except in enc_d6_gnn_mp5, which combines the depth-6 encoder with the five
+# message-passing rounds of gnn_mp5 (grappa_inter_gnn_capacity_261216), the
+# two changes that each improved on the hybrid.
 # Every run trains from scratch, so the pipeline rejects --warm-start. Runs
 # are scored by grappa_inter_charge_scale_261220, which validates every
 # checkpoint and writes best-checkpoint logits on the nominal and the
@@ -55,4 +58,16 @@ stages:
     val_source: ${validation_cache}
     val_entry_fraction_range: [0.0, 0.5]
     run_dir: ${workspace}/train/grappa_inter_${o.name}_cnn_geoe_reco_lattice
+    tensorboard: true
+
+  # Depth-6 CNN node encoder with five GNN message-passing rounds.
+  - name: train_grappa_inter_enc_d6_gnn_mp5_cnn_geoe_reco_lattice
+    config: train/sbnd/grappa_inter/train_reco_261226_cnn_geoe_enc_d6_gnn_mp5.yaml
+    stage: train
+    apply_mods: ["lattice_phase_grappa_inter_noe:261214"]
+    expandable_segments: true
+    source: ${train_cache}
+    val_source: ${validation_cache}
+    val_entry_fraction_range: [0.0, 0.5]
+    run_dir: ${workspace}/train/grappa_inter_enc_d6_gnn_mp5_cnn_geoe_reco_lattice
     tensorboard: true

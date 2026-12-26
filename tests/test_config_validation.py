@@ -2362,6 +2362,7 @@ def test_all_training_pipelines_declare_full_chain_warm_start_namespaces():
         "train_grappa_inter_enc_d6_cnn_geoe_reco_lattice": None,
         "train_grappa_inter_enc_w48_cnn_geoe_reco_lattice": None,
         "train_grappa_inter_enc_r3_cnn_geoe_reco_lattice": None,
+        "train_grappa_inter_enc_d6_gnn_mp5_cnn_geoe_reco_lattice": None,
     }
     pipeline_root = Path(__file__).parent.parent / "pipelines"
     training_pipeline_count = 0

@@ -156,6 +156,10 @@ collections:
       dir: grappa_inter_enc_r3_cnn_geoe_reco_lattice
       trainer: train/sbnd/grappa_inter/train_reco_261221_cnn_geoe_enc_r3.yaml
       logits: "grappa_inter_logits:261220"
+    - name: enc_d6_gnn_mp5_cnn_geoe_reco_lattice
+      dir: grappa_inter_enc_d6_gnn_mp5_cnn_geoe_reco_lattice
+      trainer: train/sbnd/grappa_inter/train_reco_261226_cnn_geoe_enc_d6_gnn_mp5.yaml
+      logits: "grappa_inter_logits:261220"
 
 defaults:
   profile: anl_polaris_capacity

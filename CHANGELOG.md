@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The SBND interaction GrapPA CNN encoder capacity pipeline
+  `grappa_inter_cnn_capacity_261221` adds
+  `train_grappa_inter_enc_d6_gnn_mp5_cnn_geoe_reco_lattice`: the reco hybrid
+  with lattice phase, the depth-6 CNN node encoder and five GNN
+  message-passing rounds (`train_reco_261226_cnn_geoe_enc_d6_gnn_mp5`). The
+  charge-scale sensitivity and GENIE pipelines list the run for validation and
+  logits.
 - The SBND exotics pipeline `full_chain_261120_exotic` also caches
   `particle_graphs_ancestry` (`particle_graphs_261203_exotic`): the six-class
   particle graphs of `particle_aggregation` plus each node's ancestor, reco
